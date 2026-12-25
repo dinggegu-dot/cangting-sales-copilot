@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { replacePriceTokenPreservingEdits } from '../../App';
+import { validateSecureBaseUrl } from '../../ai/llmClient';
 import { SCENE_A_EVIDENCE, SCENE_A_ZHOU_LANDMINES } from '../../data/sceneA';
 import { SCENE_B_EVIDENCE, SCENE_B_HE_LANDMINES } from '../../data/sceneB';
 import { EVIDENCE_INDEX, QIU_LANDMINE_PRESETS } from '../../data/sceneC';
@@ -17,6 +18,8 @@ import {
   composeHeReservoirDraft,
   composeQiuDraft,
   composeReservoirInternalDraft,
+  composeWeiEngineeringDraft,
+  composeYanCommercePingDraft,
   composeZhouGroupQuoteDraft,
   computeSceneACrmDiffs,
   computeSceneBCrmDiffs,
@@ -24,11 +27,19 @@ import {
   isValidPositivePrice,
 } from '../draftComposer';
 import {
+  FREEFORM_TEST_PRESETS,
+  compileDynamicRedlinesFromText,
+  evaluateDynamicRedlines,
+  parseFreeformSalesChaosLocally,
+} from '../freeformTriageEngine';
+import {
   checkBridgeHeQuoteGuardrails,
   checkBridgeSampleGuardrails,
   checkHeReservoirGuardrails,
   checkQiuGuardrails,
   checkReservoirInternalGuardrails,
+  checkWeiEngineeringGuardrails,
+  checkYanPingGuardrails,
   checkZhouQuoteGuardrails,
 } from '../guardrails';
 
@@ -292,5 +303,103 @@ describe('v3 动态状态变更引擎与真实交付物生成 (liveMutationEngin
   it('湾屿理工 25fps 硬件采集端时间戳 CSV 样数据字段结构完整', () => {
     expect(LAB_TIMESTAMP_CSV_CONTENT).toContain('device_capture_pts_us');
     expect(LAB_TIMESTAMP_CSV_CONTENT).toContain('osd_burned');
+  });
+});
+
+describe('v4 全景智能分诊、对内点火接力与动态红线实时编译器', () => {
+  it('18:00 前向商务闫姐集中核价点火草稿覆盖三单核心变更边界且护栏全通过', () => {
+    const draft = composeYanCommercePingDraft();
+    expect(draft).toContain('望桐桥');
+    expect(draft).toContain('砚湖水库');
+    expect(draft).toContain('湾屿理工');
+    expect(checkYanPingGuardrails(draft).every((r) => r.passed)).toBe(true);
+  });
+
+  it('任意全新销售随记（含下班前内部研发询问+禁提旧故障+禁写价格+预算砍半）能自动归入第 1 顺位并编译实时红线', () => {
+    const task = parseFreeformSalesChaosLocally(FREEFORM_TEST_PRESETS[0].rawText);
+    expect(task.triageTier).toBe('fire_first');
+    expect(task.dynamicRedlines.length).toBeGreaterThanOrEqual(2);
+
+    // 默认合规草稿（含正向免责说明“暂不附带任何商务价格信息”）全部通过
+    const cleanCheck = evaluateDynamicRedlines(
+      task.draft,
+      task.dynamicRedlines,
+      task.requiresPriceSlot,
+      task.verifiedPriceWan,
+    );
+    expect(cleanCheck.every((r) => r.passed)).toBe(true);
+
+    // 一旦注入踩雷词（如“南海进水”或具体报价“38 万元”），动态编译的守卫立即红牌阻断
+    const injectedTaboo = `${task.draft}\n另外顺便解释下去年南海进水返修的问题，本次总报价 38 万元。`;
+    const failedCheck = evaluateDynamicRedlines(
+      injectedTaboo,
+      task.dynamicRedlines,
+      task.requiresPriceSlot,
+      task.verifiedPriceWan,
+    );
+    expect(failedCheck.some((r) => !r.passed && r.severity === 'block')).toBe(true);
+  });
+
+  it('无内部阻塞的高红线新客户随记自动归入 redline_core，且能识别免跑行程与禁放公司 Logo 红线', () => {
+    const task2 = parseFreeformSalesChaosLocally(FREEFORM_TEST_PRESETS[1].rawText);
+    expect(task2.triageTier).toBe('redline_core');
+    expect(task2.calendarEvent?.status).toBe('freed');
+
+    const rules = compileDynamicRedlinesFromText(FREEFORM_TEST_PRESETS[1].rawText);
+    expect(rules.length).toBeGreaterThanOrEqual(2);
+    const logoViolated = evaluateDynamicRedlines(
+      `${task2.draft}\n本表由沧汀水下科技带公司 Logo 印制，并可顺带包清淤泥。`,
+      rules,
+      false,
+      '',
+    );
+    expect(logoViolated.filter((r) => !r.passed).length).toBeGreaterThanOrEqual(2);
+
+    // 停用泛词防护：合规句中的“承诺/目录/设备”绝不被误判拦截
+    const politePromise = evaluateDynamicRedlines(
+      `${task2.draft}\n我们承诺周五中午前准时交付设备巡查目录。`,
+      rules,
+      false,
+      '',
+    );
+    expect(politePromise.every((r) => r.passed)).toBe(true);
+  });
+
+  it('独立审查回归：拦截中文边界金额（4.8 万算 / 8000 元）、介词禁令句式、12/30 改期护栏及 HTTPS 密钥强校验', () => {
+    // 1. 中文“万”后接汉字或句号 & 四位数“元”精准拦截
+    expect(
+      checkQiuGuardrails(`${composeQiuDraft()}\n先按 4.8 万算。`).find(
+        (r) => r.ruleId === 'qiu-no-price',
+      )?.passed,
+    ).toBe(false);
+
+    const task1 = parseFreeformSalesChaosLocally(FREEFORM_TEST_PRESETS[0].rawText);
+    expect(task1.draft).not.toContain('前 前');
+    expect(
+      evaluateDynamicRedlines(`${task1.draft}\n上次南海那台样机进水的问题已解决。`, task1.dynamicRedlines, false, '').some(
+        (r) => !r.passed,
+      ),
+    ).toBe(true);
+    expect(
+      evaluateDynamicRedlines(`${task1.draft}\n本次人工收费 8000 元。`, task1.dynamicRedlines, false, '').some(
+        (r) => !r.passed,
+      ),
+    ).toBe(true);
+
+    // 2. 介词夹杂禁令（“别在清单里写…”、“千万别说…”）与“预算从60万改25万”均可编译为红线
+    const customRules = compileDynamicRedlinesFromText(
+      '刚见完某船厂王总，预算从60万改25万，别在清单里写电池过热的事，也千万别说上次漏水的事',
+    );
+    expect(customRules.length).toBeGreaterThanOrEqual(3);
+
+    // 3. 唐沐敲定 12/30 借测后，更新后的魏巍草稿自身护栏依然 100% 通过
+    const weiUpdated = composeWeiEngineeringDraft('12月30日（下周三）');
+    expect(checkWeiEngineeringGuardrails(weiUpdated).every((r) => r.passed)).toBe(true);
+
+    // 4. BYOK Base URL 强制 HTTPS 校验（防明文 HTTP 或相对路径带出 Authorization 头）
+    expect(validateSecureBaseUrl('https://api.deepseek.com/v1/')).toBe('https://api.deepseek.com/v1');
+    expect(validateSecureBaseUrl('http://localhost:11434/v1')).toBe('http://localhost:11434/v1');
+    expect(() => validateSecureBaseUrl('http://api.deepseek.com/v1')).toThrow();
+    expect(() => validateSecureBaseUrl('api.deepseek.com/v1')).toThrow();
   });
 });

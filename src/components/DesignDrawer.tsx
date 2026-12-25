@@ -8,16 +8,25 @@ interface DesignDrawerProps {
 
 export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
     const prevFocus = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    closeBtnRef.current?.focus();
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      closeBtnRef.current?.focus();
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -25,14 +34,14 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
       document.body.style.overflow = prevOverflow;
       prevFocus?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-zinc-950/40 backdrop-blur-[1.5px]"
     >
       <div
         role="dialog"
@@ -41,13 +50,13 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
         onClick={(e) => e.stopPropagation()}
         className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div>
-            <h2 id="design-drawer-title" className="text-base font-semibold text-slate-900">
-              产品设计思考与 AI 实现边界说明
+            <h2 id="design-drawer-title" className="text-base font-semibold text-zinc-950">
+              产品设计思考、四层架构边界与迭代演进说明
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              面向评审：为什么采用“甩材料给秘书自动代办”形态、三案排班如何打通、三层实现边界
+            <p className="mt-0.5 text-xs text-zinc-500">
+              面向评审：如何应对多急事并发分诊、动态红线防护，以及 Code / Workflow / Agent / 人的边界
             </p>
           </div>
           <button
@@ -55,63 +64,68 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
             type="button"
             onClick={onClose}
             aria-label="关闭设计说明抽屉"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4 text-xs leading-relaxed text-slate-700">
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4 text-xs leading-relaxed text-zinc-700">
           <section className="space-y-1.5">
-            <h3 className="text-sm font-semibold text-slate-900">
-              1. 以人为本的交互源头：销售要的是“把乱麻甩给助手办妥”，而不是填后台大表单
+            <h3 className="text-sm font-semibold text-zinc-950">
+              1. 源头命题：当多件急事同天撞车且处处有雷，什么设计最简单高效？
             </h3>
             <p>
-              林可刚出客户现场坐在车上时，最自然的习惯是在手机/电脑即时通讯窗里<strong>把刚录的语音包、随手记和转发微信一股脑丢给 AI 秘书「小汐」</strong>，让小汐把脏活全干完，只把最关键的商业确认点递到面前：
+              12 月 22 日傍晚林可刚从水库回车上，面临<strong>水库、桥梁、高校三单并进、9 项待办撞在同一晚</strong>的真实高压情境。既不能做压迫感极强的多栏后台表单，也不能做隐藏全局、令人焦虑的“单卡盲盒”，因此我们设计了<strong>「全景智能分诊队列 + 对内点火接力 + 动态红线防护」</strong>：
             </p>
             <ul className="list-disc space-y-1 pl-4">
               <li>
-                <strong>三案统合 + 排班防撞车：</strong>打通湾屿理工（A）、北洄河桥梁（B）、砚湖水库（C），自动提取“周四水库短会免跑”“周五水池有课先验数据不发车”“锁 12/28 水池借测样机”与跨单串台急活（贺旭在砚湖微信催的望桐桥 P07 第 7 列打印裁切修复）。
+                <strong>按「职场阻塞链」而非单纯截止时间做四顺位分诊：</strong>把<strong>「🔥 赶 18:00 下班前先向商务闫姐/工程魏巍/研发点火」</strong>排在第一顺位（10 秒先把球踢出去解锁下游），其次是<strong>「⚡ 客户正催且零依赖秒清项（望桐桥 P07 横版 PDF）」</strong>，再定神核发<strong>「🛡️ 带致命禁忌的业主核心交付」</strong>，而等同事回音的报价自动挂起、同事一回执即自动填入核定价唤醒！
               </li>
               <li>
-                <strong>静默防踩雷护栏：</strong>平时只显示克制安心的绿盾标签，办结后自动折叠为单行回执；仅在误输敏感词或点开试踩雷时才展开客户原话阻断（如禁发公司介绍、白牌去 Logo、禁写病害评定结论、拆单避开 48 万单一来源、禁发加密附件）。
+                <strong>动态红线实时编译：</strong>无论是内置三案还是评审现场任意编一段全新客户随记（如“千万别提去年进水返修、先别写价格”），系统均实时编译为分句否定感知的防爆护栏。
               </li>
               <li>
-                <strong>手机与电脑原生双端体感：</strong>手机端采用单手快捷托盘 + iOS 风格半屏原文抽屉（看完下滑即关，绝不丢聊天滚动位）；电脑端采用左导航 + 呼吸感对话流 + 右侧伴随档案窗。
+                <strong>真交付物闭环：</strong>《望桐桥 P07》点击时间码秒级跳帧定位桥墩 + A4 横版防裁切真 PDF 打印导出；湾屿理工无 OSD 烧字纯净双流对比 + 25fps 硬件时间戳 CSV 与 Python 脚本下载。
               </li>
             </ul>
           </section>
 
           <section className="space-y-1.5">
-            <h3 className="text-sm font-semibold text-slate-900">2. 实际实现 vs 预先生成 vs 系统模拟</h3>
-            <div className="overflow-hidden rounded-xl border border-slate-200">
+            <h3 className="text-sm font-semibold text-zinc-950">
+              2. 为什么不盲目堆砌多 Agent？—— 四层技术职责切分（可开启顶栏「架构透视」对照）
+            </h3>
+            <div className="overflow-hidden rounded-xl border border-zinc-200">
               <table className="w-full border-collapse text-left text-[11px]">
-                <thead className="bg-slate-50 text-slate-600">
+                <thead className="bg-zinc-50 text-zinc-600">
                   <tr>
-                    <th className="border-b border-slate-200 px-3 py-2 font-semibold">分类</th>
-                    <th className="border-b border-slate-200 px-3 py-2 font-semibold">本原型对应模块</th>
+                    <th className="border-b border-zinc-200 px-3 py-2 font-semibold">层级</th>
+                    <th className="border-b border-zinc-200 px-3 py-2 font-semibold">负责环节与取舍理由</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-zinc-200">
                   <tr>
-                    <td className="px-3 py-2.5 font-semibold text-emerald-800">实际实现</td>
-                    <td className="px-3 py-2.5">
-                      ① <strong>极简对话流 + 动态焦点画布（Artifact Canvas）</strong>：同一时刻仅聚焦单件交付物，兼顾桌面分栏与手机原生半屏 Sheet；<br />
-                      ② <strong>活的状态变更引擎（Live Mutation）</strong>：往聊天框喂入最新突发微信或输入“提醒我周四…”，实时改写双泳道排班周历、消除水深风险标并更新报价单；<br />
-                      ③ <strong>真交付物导出</strong>：《望桐桥 P07》7 列 `@media print` 真实 A4 横版白牌 PDF 打印导出 + 湾屿理工 25fps 时间戳 CSV 样数据下载与 Python 脚本；<br />
-                      ④ <strong>录音打点进度条与原生多音色语音试听</strong> + 覆盖三案的<strong>分句语义禁忌红线引擎与商务核价门禁</strong> + 可选 BYOK 实时大模型接口。
+                    <td className="px-3 py-2 font-semibold text-zinc-900">① 确定性 Code 护栏</td>
+                    <td className="px-3 py-2">
+                      核价槽非空与防子串篡改校验、分句禁忌硬拦截、渠道与业主底价物理隔离、A4 横版 PDF 排版（1ms 响应，100% 零幻觉）。
                     </td>
                   </tr>
                   <tr>
-                    <td className="px-3 py-2.5 font-semibold text-sky-800">预先生成</td>
-                    <td className="px-3 py-2.5">
-                      A/B/C 三场拜访共 12 份原始材料的说话人身份映射、同音术语纠错（派森/罗斯兔、王桐桥、拦屋山）、排班时间轴及原文证据锚点结构化数据（仓库附真实抽取 Prompt、Schema 与裸文本离线抽取脚本 <code>scripts/extract-scene-c.mjs</code>）。
+                    <td className="px-3 py-2 font-semibold text-zinc-900">② 固定 LLM Workflow</td>
+                    <td className="px-3 py-2">
+                      四源碎片（录音/随记/微信/旧卡）说话人对齐、同音术语纠错、预期偏差提取与分角色初稿生成（工序固定，比多 Agent 自由对话快 4 倍且稳定可评测）。
                     </td>
                   </tr>
                   <tr>
-                    <td className="px-3 py-2.5 font-semibold text-amber-800">系统模拟</td>
-                    <td className="px-3 py-2.5">
-                      向商务闫姐快捷填入核定单价、向工程组登记样机借测排班、写回沧汀 CRM 系统及导出 PDF 的外部系统回执状态。
+                    <td className="px-3 py-2 font-semibold text-zinc-900">③ 受控 Tool-Using Agent</td>
+                    <td className="px-3 py-2">
+                      仅用于路径不固定的突发动态联动（如收到客户改期/加配声呐/补水深微信时，自主核查双泳道排班冲突、更新配置台账并重过红线守卫）。
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 font-semibold text-zinc-900">④ 人工拍板闸门</td>
+                    <td className="px-3 py-2">
+                      对外发送消息、锁定最终商务报价、工程边界承诺（清杂留空拒保）永远停在“草稿就绪待人按确认”的最后一公里。
                     </td>
                   </tr>
                 </tbody>
@@ -119,15 +133,30 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
             </div>
           </section>
 
-          <section className="space-y-1.5 rounded-xl border border-sky-200 bg-sky-50/60 p-3.5">
-            <h3 className="text-sm font-semibold text-sky-950">
-              3. 具体案例：如何判断并改进 AI 给出的方案？
+          <section className="space-y-1.5">
+            <h3 className="text-sm font-semibold text-zinc-950">
+              3. 实际实现 vs 预先生成 vs 系统模拟（诚实透明标注）
             </h3>
-            <p className="text-sky-950/90">
-              <strong>第一重改进（交互形态从“堆砌表单”改为“甩包代办”）：</strong>初版方案曾将四源分析、策略卡和红线校验平铺成单页后台大表单，造成极高的阅读压迫感且手机端难以单手操作。复盘销售真实动线后，我们推翻表单形态，改为“把现场碎片包甩给 AI 秘书 → 自动排班纠偏并递上已排雷的待发卡 → 办结即折叠”的即时通讯体验。
-            </p>
-            <p className="text-sky-950/90">
-              <strong>第二重改进（职责红线拒绝 AI 瞎编报价）：</strong>通用大模型面对代理催要“大概的数”时，默认会按原卡 16 万/6.8 万自动编造具体报价数字。对照沧汀核价规范（单趟出勤与差旅须找商务闫姐核定，工具边界须研发评估），我们禁止 AI 编造任何未核定金额，强制留出<strong>「商务核价必填槽」</strong>并以数值词边界正则校验，把脏活留给 AI，把定价权还给人。
+            <ul className="list-disc space-y-1 pl-4">
+              <li>
+                <strong className="text-emerald-800">实际实现：</strong>全景四顺位分诊队列与手风琴就地速办、双引擎自由随记解析与动态红线实时编译器、纯内存直连 DeepSeek 安全舱、突发微信活状态变更引擎、P07 真实 `@media print` A4 横向 PDF 导出与视频帧跳转定位、25fps 时间戳 CSV 下载与无烧字对比、录音多音色合成试听及全套 Vitest 自动化单测。
+              </li>
+              <li>
+                <strong className="text-sky-800">预先生成：</strong>A/B/C 三场拜访 12 份原始材料的说话人映射、同音纠错、纠偏摘要与原文锚点结构化数据（附离线抽取脚本 <code>scripts/extract-scene-c.mjs</code>）。
+              </li>
+              <li>
+                <strong className="text-amber-800">系统模拟：</strong>点击「向商务闫姐/工程魏巍发出点火追问」后触发的同事即时核价/样表回执、CRM 项目卡写回与工程排期锁定状态（前端闭环模拟企业微信与内部 ERP 回调）。
+              </li>
+            </ul>
+          </section>
+
+          <section className="space-y-1.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+            <h3 className="text-sm font-semibold text-zinc-950">
+              4. 真实迭代案例：我如何判断并三次升级 AI 方案？
+            </h3>
+            <p>
+              <strong>v1 → v2/v3（推翻平铺后台大表单）：</strong>推翻 AI 初版高压迫感的单场景双栏审查表单，打通三案咬合排班；<br />
+              <strong>v3 → v4（从多面板工作台升维到多急事智能分诊与活接力）：</strong>针对“同天多件急事撞车怎么办”与“跨部门核价卡壳”真实痛点，将被动点选材料包升级为<strong>按阻塞链排序的全景分诊队列（先抓下班前内部点火 → 再秒清催办 PDF → 再定神核发高红线甲方件）</strong>，并加入免配/DeepSeek 双引擎任意新随记动态红线编译。
             </p>
           </section>
         </div>

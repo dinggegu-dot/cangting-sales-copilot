@@ -47,6 +47,7 @@ interface FocusedActionCanvasProps {
   strategyOptions?: StrategyOption[];
   priceSlot?: PriceSlotControl;
   showLabCsvArtifact?: boolean;
+  primaryActionLabel?: string;
   completed: boolean;
   onToggleComplete: (copyText?: string) => void;
   onNextPendingAction?: () => void;
@@ -72,6 +73,7 @@ export function FocusedActionCanvas({
   strategyOptions,
   priceSlot,
   showLabCsvArtifact = false,
+  primaryActionLabel = '复制文本并标记办结',
   completed,
   onToggleComplete,
   onNextPendingAction,
@@ -384,7 +386,7 @@ export function FocusedActionCanvas({
           ) : (
             <>
               <Copy className="h-3.5 w-3.5" />
-              复制文本并标记办结
+              {primaryActionLabel}
             </>
           )}
         </button>
