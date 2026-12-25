@@ -47,7 +47,7 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
               产品设计思考与 AI 实现边界说明
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              面向评审：为什么解决此问题、人机如何分工、哪些是真实实现 / 预先生成 / 模拟
+              面向评审：为什么采用“甩材料给秘书自动代办”形态、三案排班如何打通、三层实现边界
             </p>
           </div>
           <button
@@ -63,25 +63,27 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
 
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4 text-xs leading-relaxed text-slate-700">
           <section className="space-y-1.5">
-            <h3 className="text-sm font-semibold text-slate-900">1. 核心洞察：为什么不做“通用会议纪要 / 聊天框”？</h3>
+            <h3 className="text-sm font-semibold text-slate-900">
+              1. 以人为本的交互源头：销售要的是“把乱麻甩给助手办妥”，而不是填后台大表单
+            </h3>
             <p>
-              在复杂硬件 ToB 销售场景（场景 C：砚湖水库）中，销售林可的痛点不是“写一篇长纪要存档”，而是<strong>手头四份材料互相打架且下游多方沟通极易踩雷</strong>：
+              林可刚出客户现场坐在车上时，最自然的习惯是在手机/电脑即时通讯窗里<strong>把刚录的语音包、随手记和转发微信一股脑丢给 AI 秘书「小汐」</strong>，让小汐把脏活全干完，只把最关键的商业确认点递到面前：
             </p>
             <ul className="list-disc space-y-1 pl-4">
               <li>
-                <strong>CRM 旧账严重失真：</strong>原项目卡听代理贺旭记了“16 万打包走维修框架”，现场业主邱主任从未听过 16 万、否定直接套框架，并要求“检查是检查，清是清”。
+                <strong>三案统合 + 排班防撞车：</strong>打通湾屿理工（A）、北洄河桥梁（B）、砚湖水库（C），自动提取“周四水库短会免跑”“周五水池有课先验数据不发车”“锁 12/28 水池借测样机”与跨单串台急活（贺旭在砚湖微信催的望桐桥 P07 第 7 列打印裁切修复）。
               </li>
               <li>
-                <strong>硬件越界与漏问风险：</strong>观察级 ROV「汐眼 S2」演示夹矿泉水瓶的小爪无法承诺清理拦污栅下“一床被子大”的不明缠绕物，且现场因口误漏问了真实水深。
+                <strong>静默防踩雷护栏：</strong>平时只显示克制安心的绿盾标签，办结后自动折叠为单行回执；仅在误输敏感词或点开试踩雷时才展开客户原话阻断（如禁发公司介绍、白牌去 Logo、禁写病害评定结论、拆单避开 48 万单一来源、禁发加密附件）。
               </li>
               <li>
-                <strong>多角色信息隔离与禁忌：</strong>对业主禁发公司介绍、禁早提价格、禁索要整套资料室原片；对代理需拆项核价并剥离串进来的“望桐桥 7 号墩调 PDF”跨项目活。
+                <strong>手机与电脑原生双端体感：</strong>手机端采用单手快捷托盘 + iOS 风格半屏原文抽屉（看完下滑即关，绝不丢聊天滚动位）；电脑端采用左导航 + 呼吸感对话流 + 右侧伴随档案窗。
               </li>
             </ul>
           </section>
 
           <section className="space-y-1.5">
-            <h3 className="text-sm font-semibold text-slate-900">2. 实际实现 vs 预先生成 vs 系统模拟（边界透明）</h3>
+            <h3 className="text-sm font-semibold text-slate-900">2. 实际实现 vs 预先生成 vs 系统模拟</h3>
             <div className="overflow-hidden rounded-xl border border-slate-200">
               <table className="w-full border-collapse text-left text-[11px]">
                 <thead className="bg-slate-50 text-slate-600">
@@ -94,22 +96,22 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
                   <tr>
                     <td className="px-3 py-2.5 font-semibold text-emerald-800">实际实现</td>
                     <td className="px-3 py-2.5">
-                      ① 四源材料对照器、ASR 说话人还原切换与跨标签页原文证据定位高亮；<br />
-                      ② Step 2 三项拍板决策状态机实时驱动下游草稿与 CRM Diff 重组；<br />
-                      ③ <strong>客户禁忌红线实时检测引擎</strong>（毫秒级扫描、排除正向免责分句、引用原话阻断锁止）与<strong>商务核价必填槽门禁</strong>；<br />
-                      ④ 可选的浏览器端 BYOK（自带 API Key）真实大模型草稿改写调用。
+                      ① 材料包投递对话流、办结自动折叠回执、跨三案本地意图问答引擎及可选 BYOK 真实大模型对话/改写；<br />
+                      ② 《望桐桥 P07 巡查影像索引》7 列 A4 横竖版打印裁切修复与白牌交互预览；<br />
+                      ③ 覆盖三场案件全部核心对象的<strong>分句语义禁忌红线引擎</strong>（支持正向免责否定句剥离防误判）与<strong>商务核价必填槽词边界校验</strong>；<br />
+                      ④ 桌面右侧伴随档案窗与移动端半屏 Bottom Sheet 原文精准锚点高亮。
                     </td>
                   </tr>
                   <tr>
                     <td className="px-3 py-2.5 font-semibold text-sky-800">预先生成</td>
                     <td className="px-3 py-2.5">
-                      场景 C 四源材料的说话人身份映射、同音词纠错（拦屋山→拦污栅）、四源冲突卡片及证据锚点结构化数据（仓库内置真实抽取 Prompt、Schema 及离线脚本 <code>scripts/extract-scene-c.mjs</code>，线上预载保障 0 等待与零密钥泄露）。
+                      A/B/C 三场拜访共 12 份原始材料的说话人身份映射、同音术语纠错（派森/罗斯兔、王桐桥、拦屋山）、排班时间轴及原文证据锚点结构化数据（仓库附真实抽取 Prompt、Schema 与裸文本离线抽取脚本 <code>scripts/extract-scene-c.mjs</code>）。
                     </td>
                   </tr>
                   <tr>
                     <td className="px-3 py-2.5 font-semibold text-amber-800">系统模拟</td>
                     <td className="px-3 py-2.5">
-                      「模拟向商务闫姐核价填入 4.8 万」快捷按钮、「写回沧汀 CRM 系统」及「跨项目归档至 CT-26110」的外部系统回执状态（前端本地闭环演示，未连接真实企业 CRM 或微信后台）。
+                      向商务闫姐快捷填入核定单价、向工程组登记样机借测排班、写回沧汀 CRM 系统及导出 PDF 的外部系统回执状态。
                     </td>
                   </tr>
                 </tbody>
@@ -119,13 +121,13 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
 
           <section className="space-y-1.5 rounded-xl border border-sky-200 bg-sky-50/60 p-3.5">
             <h3 className="text-sm font-semibold text-sky-950">
-              3. 具体案例：如何判断并纠正 AI 给出的初始方案？
+              3. 具体案例：如何判断并改进 AI 给出的方案？
             </h3>
             <p className="text-sky-950/90">
-              <strong>问题现象：</strong>当我们最初让大模型根据材料生成周五回复代理贺旭的消息时，AI 看到原卡有“16 万”且贺旭催要“大概的数”，便自动按比例编造了一个具体报价（如“大坝检查报价 5.8 万元”），甚至顺着代理口风把机械爪试抓写进可选包。
+              <strong>第一重改进（交互形态从“堆砌表单”改为“甩包代办”）：</strong>初版方案曾将四源分析、策略卡和红线校验平铺成单页后台大表单，造成极高的阅读压迫感且手机端难以单手操作。复盘销售真实动线后，我们推翻表单形态，改为“把现场碎片包甩给 AI 秘书 → 自动排班纠偏并递上已排雷的待发卡 → 办结即折叠”的即时通讯体验。
             </p>
             <p className="text-sky-950/90">
-              <strong>判断与改进：</strong>对照沧汀业务规则（工程统一排期、工具由研发评估，且跨场景线索显示单次服务改价须向商务闫姐核定），AI 凭空编造金额和越界承诺清障在真实 ToB 销售中会酿成严重事故。因此我们推翻了“AI 全自动填价”方案，改为<strong>「AI 负责切割范围边界与拒保话术 + 金额强制留出『商务核价必填槽』锁止发送」</strong>，把确定性的边界交给系统，把商务定价权还给销售与内部核价流程。
+              <strong>第二重改进（职责红线拒绝 AI 瞎编报价）：</strong>通用大模型面对代理催要“大概的数”时，默认会按原卡 16 万/6.8 万自动编造具体报价数字。对照沧汀核价规范（单趟出勤与差旅须找商务闫姐核定，工具边界须研发评估），我们禁止 AI 编造任何未核定金额，强制留出<strong>「商务核价必填槽」</strong>并以数值词边界正则校验，把脏活留给 AI，把定价权还给人。
             </p>
           </section>
         </div>
