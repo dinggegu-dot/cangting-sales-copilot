@@ -103,7 +103,7 @@ export function checkQiuGuardrails(draftText: string): GuardrailRuleResult[] {
     {
       label: '具体金额（万/元）',
       regex:
-        /(?:\d+(?:\.\d+)?|[一二三四五六七八九十百千万两]+)\s*(?:万元|万块|万左右|万\b|[wW]\b)|[一二三四五六七八九十两]+万[一二三四五六七八九]?|\d{4,}\s*元/,
+        /(?:\d+(?:\.\d+)?|[一二三四五六七八九十百千万两]+)\s*(?:万元|万块|万左右|万|[wW]\b)|[一二三四五六七八九十两]+万[一二三四五六七八九]?|\d{3,}\s*元/,
     },
     { label: '费用预算试探', regex: /预算费用|服务费|大概多少钱|收费多少|费用方面|费用约/ },
   ]);
@@ -456,7 +456,9 @@ export function checkZhouQuoteGuardrails(
 
 export function checkWeiEngineeringGuardrails(draftText: string): GuardrailRuleResult[] {
   const hasSyncScene = /(?:惯导|水听器)/.test(draftText) && /时间戳/.test(draftText);
-  const hasCleanPoolSpec = /(?:游泳|放板)/.test(draftText) && /(?:12\s*月\s*28|28\s*日)/.test(draftText);
+  const hasCleanPoolSpec =
+    /(?:游泳|放板)/.test(draftText) &&
+    /(?:12\s*月\s*(?:28|29|30|31)|(?:28|29|30|31)\s*[日号]|下周)/.test(draftText);
 
   return [
     {
@@ -484,7 +486,9 @@ export function checkWeiEngineeringGuardrails(draftText: string): GuardrailRuleR
 
 export function checkTangStudentGuardrails(draftText: string): GuardrailRuleResult[] {
   const noWechatCompress = !/(?:微信直传视频|直接发微信视频)/.test(draftText) && /(?:网盘|不走微信|未压缩)/.test(draftText);
-  const mentionsPythonAnd1228 = /Python/i.test(draftText) && /(?:12\s*月\s*28|28\s*日)/.test(draftText);
+  const mentionsPythonAnd1228 =
+    /Python/i.test(draftText) &&
+    /(?:12\s*月\s*(?:28|29|30|31)|(?:28|29|30|31)\s*[日号]|下周)/.test(draftText);
 
   return [
     {
@@ -504,6 +508,38 @@ export function checkTangStudentGuardrails(draftText: string): GuardrailRuleResu
       matchedTerms: mentionsPythonAnd1228 ? [] : ['建议保留Python样数据与12/28排期'],
       rationale: mentionsPythonAnd1228 ? '技术验证与借测节奏清晰' : '建议保留先验数据再约 12/28 水池的约定。',
       evidence: SCENE_A_EVIDENCE.tr0709,
+    },
+  ];
+}
+
+export function checkYanPingGuardrails(draftText: string): GuardrailRuleResult[] {
+  const coversSingleBridgeTravel = /望桐/.test(draftText) && /(?:差旅|单座|1\s*座)/.test(draftText);
+  const coversReservoirSplit = /砚湖/.test(draftText) && /(?:接缝|留空|清杂)/.test(draftText);
+  const coversLabSplit = /湾屿|周岚|科研/.test(draftText) && /(?:单一来源|选配|1\s*套)/.test(draftText);
+
+  return [
+    {
+      ruleId: 'yan-single-bridge-travel',
+      title: '写明北洄河“南渡剔除、仅核望桐 1 座含外地差旅”新边界',
+      passed: coversSingleBridgeTravel,
+      severity: 'warn',
+      matchedTerms: coversSingleBridgeTravel ? [] : ['建议保留单桥含差旅说明'],
+      rationale: coversSingleBridgeTravel
+        ? '已向商务交代清楚两桥变单桥及差旅补算背景'
+        : '林可便签特别记录“6万8算的两座，只跑望桐怎么算？问闫姐”。',
+      evidence: SCENE_B_EVIDENCE.tr1_0312,
+    },
+    {
+      ruleId: 'yan-reservoir-and-lab',
+      title: '同步砚湖“仅一期接缝单检（清杂留空）”与湾屿理工“单套拆报”口径',
+      passed: coversReservoirSplit && coversLabSplit,
+      severity: 'warn',
+      matchedTerms: coversReservoirSplit && coversLabSplit ? [] : ['建议一次核清三单口径'],
+      rationale:
+        coversReservoirSplit && coversLabSplit
+          ? '趁 18:00 下班前一次性核清三单商务底价，最高效解锁全部对外报价'
+          : '建议合并核清砚湖单检与湾屿理工单套科研价，避免反复打扰商务。',
+      evidence: SCENE_A_EVIDENCE.tr0502,
     },
   ];
 }

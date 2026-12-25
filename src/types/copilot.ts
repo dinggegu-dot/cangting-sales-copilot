@@ -1,6 +1,7 @@
 export type ProjectCaseId = 'sceneC' | 'sceneB' | 'sceneA';
 export type SourceType = 'card' | 'transcript' | 'memo' | 'wechat';
 export type ActionItemId =
+  | 'relay-yan'
   | 'c-qiu'
   | 'c-he'
   | 'c-internal'
@@ -9,6 +10,41 @@ export type ActionItemId =
   | 'a-wei'
   | 'a-tang'
   | 'a-zhou';
+
+export type TriageTier = 'fire_first' | 'quick_win' | 'redline_core' | 'waiting_unlock';
+
+export interface DynamicRedlineSpec {
+  ruleId: string;
+  title: string;
+  forbiddenKeywords: string[];
+  forbidAnyPrice?: boolean;
+  severity: 'block' | 'warn';
+  rationale: string;
+  sourceQuote: string;
+}
+
+export interface FreeformTriageTask {
+  id: string;
+  createdAt: string;
+  engineUsed: 'deepseek_live' | 'local_compiler';
+  rawInput: string;
+  clientTitle: string;
+  recipientBadge: string;
+  title: string;
+  deadline: string;
+  triageTier: TriageTier;
+  whyRankedHere: string;
+  reconciliationNote: string;
+  internalBlockerNote?: string | null;
+  requiresPriceSlot: boolean;
+  verifiedPriceWan: string;
+  draft: string;
+  initialDraft: string;
+  dynamicRedlines: DynamicRedlineSpec[];
+  landmines: LandmineChip[];
+  completed: boolean;
+  calendarEvent?: SwimlaneEvent;
+}
 
 export type CanvasTab = 'deliverable' | 'calendar' | 'dossier';
 

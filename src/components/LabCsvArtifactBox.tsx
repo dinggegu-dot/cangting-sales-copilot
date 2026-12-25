@@ -1,4 +1,5 @@
-import { Copy, Download, FileCode2 } from 'lucide-react';
+import { useState } from 'react';
+import { Copy, Download, Eye, FileCode2 } from 'lucide-react';
 import {
   LAB_PYTHON_VERIFY_SNIPPET,
   LAB_TIMESTAMP_CSV_CONTENT,
@@ -10,6 +11,8 @@ interface LabCsvArtifactBoxProps {
 }
 
 export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
+  const [feedMode, setFeedMode] = useState<'clean_dual' | 'osd_blocked'>('clean_dual');
+
   const handleDownloadCsv = () => {
     const blob = new Blob([LAB_TIMESTAMP_CSV_CONTENT], {
       type: 'text/csv;charset=utf-8;',
@@ -36,6 +39,98 @@ export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
 
   return (
     <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-3.5">
+      {/* 直观解答林可便签“嫌时间和深度挡住画面，如何优化？数据要跟画面对得上” */}
+      <div className="rounded-xl border border-zinc-200 bg-white p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+            <Eye className="h-3.5 w-3.5 text-zinc-600" />
+            技术方案直观对照：为什么采用「无 OSD 纯净流 + 独立帧时间戳表」？
+          </span>
+          <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setFeedMode('clean_dual')}
+              className={`rounded-md px-2 py-1 font-medium transition-all ${
+                feedMode === 'clean_dual'
+                  ? 'bg-white text-zinc-900 shadow-sm'
+                  : 'text-zinc-500 hover:text-zinc-900'
+              }`}
+            >
+              沧汀纯净双流（推荐）
+            </button>
+            <button
+              type="button"
+              onClick={() => setFeedMode('osd_blocked')}
+              className={`rounded-md px-2 py-1 font-medium transition-all ${
+                feedMode === 'osd_blocked'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'text-zinc-500 hover:text-zinc-900'
+              }`}
+            >
+              原痛点：烧字挡标定板
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[185px_1fr]">
+          <div className="relative overflow-hidden rounded-lg border border-zinc-800 bg-slate-950 p-2">
+            <svg viewBox="0 0 200 104" className="h-24 w-full" role="img" aria-label="水池标定板画面对比">
+              <rect width="200" height="104" fill="#082f49" />
+              {/* 水池瓷砖参考线 */}
+              <line x1="0" y1="35" x2="200" y2="35" stroke="rgba(125,211,252,0.15)" strokeWidth="1" />
+              <line x1="0" y1="70" x2="200" y2="70" stroke="rgba(125,211,252,0.15)" strokeWidth="1" />
+              {/* 水下视觉标定棋盘格（位于画面中右下区域） */}
+              <g transform="translate(88,36)">
+                <rect x="0" y="0" width="84" height="54" fill="#f8fafc" stroke="#38bdf8" strokeWidth="1.5" />
+                <rect x="6" y="6" width="18" height="14" fill="#0f172a" />
+                <rect x="42" y="6" width="18" height="14" fill="#0f172a" />
+                <rect x="24" y="20" width="18" height="14" fill="#0f172a" />
+                <rect x="60" y="20" width="18" height="14" fill="#0f172a" />
+                <rect x="6" y="34" width="18" height="14" fill="#0f172a" />
+                <rect x="42" y="34" width="18" height="14" fill="#0f172a" />
+                {/* 角点特征提取绿点 */}
+                {feedMode === 'clean_dual' && (
+                  <>
+                    <circle cx="24" cy="20" r="2.3" fill="#10b981" />
+                    <circle cx="42" cy="20" r="2.3" fill="#10b981" />
+                    <circle cx="60" cy="34" r="2.3" fill="#10b981" />
+                    <circle cx="42" cy="34" r="2.3" fill="#10b981" />
+                  </>
+                )}
+              </g>
+
+              {feedMode === 'osd_blocked' ? (
+                <g>
+                  <rect x="68" y="68" width="128" height="30" rx="3" fill="rgba(0,0,0,0.78)" stroke="#f43f5e" strokeWidth="1.2" />
+                  <text x="73" y="81" fill="#ffffff" fontSize="8.5" fontFamily="monospace" fontWeight="bold">
+                    2026-12-16 14:07:20
+                  </text>
+                  <text x="73" y="93" fill="#fda4af" fontSize="8.5" fontFamily="monospace">
+                    DEPTH: 1.43m (遮挡角点!)
+                  </text>
+                </g>
+              ) : (
+                <text x="8" y="16" fill="#6ee7b7" fontSize="8.5" fontFamily="monospace">
+                  RAW 25fps · Frame #10040
+                </text>
+              )}
+            </svg>
+          </div>
+
+          <div className="flex flex-col justify-center text-xs leading-relaxed text-zinc-700">
+            {feedMode === 'clean_dual' ? (
+              <p>
+                <strong className="text-zinc-900">画面零遮挡 + 微秒时间戳精确对齐：</strong>关闭视频流 OSD 字符叠加，保留完整水池放板特征供算法训练；每一帧（如 <code className="rounded bg-zinc-100 px-1 font-mono text-[11px]">frame_seq=10040</code>）通过下方独立 CSV 的硬件曝光时刻 <code className="rounded bg-zinc-100 px-1 font-mono text-[11px]">1765865240120000 us</code> 与唐沐的惯导（IMU）及水听器精准同步。
+              </p>
+            ) : (
+              <p className="text-rose-900">
+                <strong>唐沐 01:22 原话痛点复现：</strong>“我要这个钟，但不是要印在画上！” 传统固件把时钟和深度直接烧进右下角像素，会遮挡水下标定板角点并污染视觉训练集。
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
           <FileCode2 className="h-4 w-4 text-zinc-600" />

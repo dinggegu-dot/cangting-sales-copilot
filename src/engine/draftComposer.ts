@@ -12,6 +12,16 @@ export function isValidPositivePrice(val: string): boolean {
   return Number.isFinite(num) && num > 0;
 }
 
+/* ========================= 内部前置点火：向商务闫姐集中核价 ========================= */
+
+export function composeYanCommercePingDraft(): string {
+  return `闫姐，趁您 18:00 下班前跟您紧急核 3 个刚跑完现场的项目底价（这三单现场范围跟原项目卡都有大变化，核准后我才能回渠道和老师）：
+
+1. 【CT-26110 北洄河桥梁 · 报渠道沅砺贺工】：原电话粗估 6.8 万是望桐+南渡两座桥不含差旅；现场业主袁工明确南渡桥未列计划，只跑「望桐桥 1 座」（含外地往返差旅、单次水下观察及点位视频秒级索引），咱们给沅砺单趟底价按多少报？
+2. 【CT-26114 砚湖水库 · 周五中午前回沅砺贺工】：原卡 16 万业主根本不认，且拦污栅清杂风险高我已拆出留空；仅做「一期大坝迎水面接缝单次同点位复查」按多少报概算合适？
+3. 【CT-26107 湾屿理工 · 发周岚老师课题组群】：48 万是实验室买外部相机+隔振台的总经费，不能开整单触发学校单一来源审计；拆成「1 套汐眼 S2 科研标准包（含 Python 二次开发接口清单）主报 + 二号机单列选配」，高校科研单套核定价按多少报？`;
+}
+
 /* ========================= 场景 C：砚湖水库 ========================= */
 
 export function composeQiuDraft(knownDepthMeters: string | null = null): string {
@@ -38,16 +48,20 @@ export function composeHeReservoirDraft(
   splitClearing: boolean,
   verifiedPriceWan: string,
   bridgePdfFixed: boolean,
+  knownDepthMeters: string | null = null,
 ): string {
   const cleanPrice = verifiedPriceWan.trim();
   const priceText = isValidPositivePrice(cleanPrice) ? `${cleanPrice} 万元` : PRICE_SLOT_TOKEN;
+  const depthClause = knownDepthMeters
+    ? `虽刚补齐水深约 ${knownDepthMeters} 米，但缠绕材质未明`
+    : '真实水深也还没拿到';
 
   const scopeBlock = splitClearing
     ? `1. 【大坝迎水面接缝定点对比检查】（计划内确定项）：
    采用「汐眼 S2」标准观察包，按吕师傅要求的往年同点位逐处复拍比对并交付索引记录，单趟现场检查概算约 ${priceText}（含设备与工程人员单次出勤，元旦后定下排期可微调）。
 
 2. 【进水口拦污栅外侧杂物清理】（本次暂空不报）：
-   按您微信说的这项先空着。周二下午现场核实那团缠绕物打在水下拦污栅外头、体积像一床被子且露着旧绳（网或袋未明），真实水深也还没拿到；S2 选配小机械爪研发评估前不敢贸然写“保证清干净”或乱估清理费，建议先借水下检查抵近拍清材质和扯挂范围再定。`
+   按您微信说的这项先空着。周二下午现场核实那团缠绕物打在水下拦污栅外头、体积像一床被子且露着旧绳（网或袋未明），${depthClause}；S2 选配小机械爪研发评估前不敢贸然写“保证清干净”或乱估清理费，建议先借水下检查抵近拍清材质和扯挂范围再定。`
     : `1. 【大坝迎水面接缝检查 + 进水口拦污栅顺带试抓打包】（高风险暂估口径）：
    拟将迎水面接缝复查与进水口缠绕物试抓合并估算，打包总价约 ${priceText}，现场尝试用选配机械爪保证清干净。`;
 

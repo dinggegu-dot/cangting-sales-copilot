@@ -22,6 +22,25 @@ export const DEFAULT_LLM_PRESETS: Array<{ label: string; baseUrl: string; model:
   },
 ];
 
+export function validateSecureBaseUrl(rawBaseUrl: string): string {
+  const cleanBase = rawBaseUrl.trim().replace(/\/+$/, '');
+  let parsed: URL;
+  try {
+    parsed = new URL(cleanBase);
+  } catch {
+    throw new Error('接口地址格式无效，请填写带 https:// 的完整官方地址（如 https://api.deepseek.com/v1）。');
+  }
+
+  const isLocalLoopback =
+    parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalLoopback)) {
+    throw new Error('为保护您的 API Key 传输安全，仅允许使用 https:// 加密接口地址（本机 localhost 除外）。');
+  }
+
+  return cleanBase;
+}
+
 export async function callOpenAiCompatibleChat(params: {
   config: LlmConfig;
   system: string;
@@ -30,12 +49,13 @@ export async function callOpenAiCompatibleChat(params: {
   externalSignal?: AbortSignal;
 }): Promise<string> {
   const { config, system, user, timeoutMs = 25000, externalSignal } = params;
-  const cleanBase = config.baseUrl.trim().replace(/\/+$/, '');
   const apiKey = config.apiKey.trim();
 
   if (!apiKey) {
     throw new Error('请先填入有效的 API Key（仅保存在当前页面内存，不会上传第三方服务器）。');
   }
+
+  const cleanBase = validateSecureBaseUrl(config.baseUrl);
 
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort();

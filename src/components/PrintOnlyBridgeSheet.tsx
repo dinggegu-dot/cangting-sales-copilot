@@ -62,7 +62,11 @@ export function PrintOnlyBridgeSheet({ config }: PrintOnlyBridgeSheetProps) {
 
       <div className="mt-4 flex justify-between text-[11px] text-zinc-600">
         <span>说明：本表仅作日常水下外观巡查影像定位归档，不含结构检测与病害等级评定结论。</span>
-        <span>版式：A4 横向自适应（7 列完整防裁切）</span>
+        <span>
+          {config.orientationMode === 'landscape_fixed'
+            ? '版式：A4 横向自适应（7 列完整防裁切）'
+            : '⚠️ 当前版式：A4 竖版（第 7 列存在打印裁切风险）'}
+        </span>
       </div>
     </div>
   );

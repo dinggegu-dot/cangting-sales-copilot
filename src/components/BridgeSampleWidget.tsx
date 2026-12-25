@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlertOctagon,
   ArrowUpRight,
   Check,
+  Film,
   Lock,
+  Play,
   Printer,
   SlidersHorizontal,
   Undo2,
+  X,
 } from 'lucide-react';
 import { BRIDGE_P07_SAMPLE_ROWS } from '../data/sceneB';
 import type {
@@ -37,10 +40,13 @@ export function BridgeSampleWidget({
   onSelectEvidence,
 }: BridgeSampleWidgetProps) {
   const [showLabControls, setShowLabControls] = useState(false);
+  const [activeFrameIdx, setActiveFrameIdx] = useState<number | null>(0);
+  const framePreviewRef = useRef<HTMLDivElement | null>(null);
 
   const failures = guardrails.filter((r) => !r.passed);
   const isBlocked = failures.length > 0;
   const isClipped = config.orientationMode === 'portrait_clipped';
+  const activeRow = activeFrameIdx !== null ? BRIDGE_P07_SAMPLE_ROWS[activeFrameIdx] : null;
 
   return (
     <div className="space-y-4">
@@ -48,10 +54,10 @@ export function BridgeSampleWidget({
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-100 pb-3">
         <div>
           <span className="text-[11px] font-medium text-zinc-500">
-            一页交付物画布 · 发贺旭转交袁工例会
+            一页交付物画布 · 发贺旭转交袁工周二例会（解决许工打印缺最右列急活）
           </span>
           <h3 className="mt-0.5 text-base font-semibold text-zinc-900">
-            《望桐桥巡查影像索引（P07 样例）》A4 PDF
+            《望桐桥巡查影像索引（P07 样例）》A4 横版 PDF & 视频跳帧预览
           </h3>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-800">
@@ -176,7 +182,7 @@ export function BridgeSampleWidget({
                 )}
               </p>
               <p className="mt-0.5 text-[10.5px] text-zinc-500">
-                对应《最终确认版二》第 17 页（已校准平面图上下游印反）
+                对应《最终确认版二》第 17 页（已校准平面图上下游印反 · 点击「视频时间点」可秒级跳帧核对桥墩）
               </p>
             </div>
             {!config.hideCompanyLogo ? (
@@ -197,7 +203,9 @@ export function BridgeSampleWidget({
                   <th className="border border-zinc-200 px-2 py-1.5 font-semibold">朝向</th>
                   <th className="border border-zinc-200 px-2 py-1.5 font-semibold">拍摄时间</th>
                   <th className="border border-zinc-200 px-2 py-1.5 font-semibold">原始文件名</th>
-                  <th className="border border-zinc-200 px-2 py-1.5 font-semibold">视频时间点</th>
+                  <th className="border border-zinc-200 px-2 py-1.5 font-semibold">
+                    视频时间点（点此跳帧）
+                  </th>
                   <th
                     className={`border px-2 py-1.5 font-semibold transition-all ${
                       isClipped
@@ -210,38 +218,139 @@ export function BridgeSampleWidget({
                 </tr>
               </thead>
               <tbody>
-                {BRIDGE_P07_SAMPLE_ROWS.map((row, idx) => (
-                  <tr key={idx} className="text-zinc-800">
-                    <td className="border border-zinc-200 px-2 py-1.5 font-medium">{row.bridgeName}</td>
-                    <td className="border border-zinc-200 px-2 py-1.5 font-mono font-semibold">
-                      {row.pierNo}
-                    </td>
-                    <td className="border border-zinc-200 px-2 py-1.5">{row.orientation}</td>
-                    <td className="border border-zinc-200 px-2 py-1.5 font-mono text-[10.5px]">
-                      {row.captureTime}
-                    </td>
-                    <td className="border border-zinc-200 px-2 py-1.5 font-mono text-[10.5px]">
-                      {row.rawFileName}
-                    </td>
-                    <td className="border border-zinc-200 px-2 py-1.5 font-mono text-[10.5px] font-semibold">
-                      ▶ {row.videoTimestamp}
-                    </td>
-                    <td
-                      className={`border px-2 py-1.5 transition-all ${
-                        isClipped
-                          ? 'border-rose-200 bg-rose-50/50 text-rose-300 opacity-40'
-                          : 'border-zinc-200 bg-white text-zinc-800'
+                {BRIDGE_P07_SAMPLE_ROWS.map((row, idx) => {
+                  const isSelectedFrame = activeFrameIdx === idx;
+                  return (
+                    <tr
+                      key={idx}
+                      className={`transition-colors ${
+                        isSelectedFrame ? 'bg-sky-50/70 text-zinc-950' : 'text-zinc-800 hover:bg-zinc-50/80'
                       }`}
                     >
-                      {config.includeDefectGradeConclusion
-                        ? '⚠️ 评定结论：桩基局部Ⅲ类病害，建议限期加固'
-                        : row.fieldNote}
-                    </td>
-                  </tr>
-                ))}
+                      <td className="border border-zinc-200 px-2 py-1.5 font-medium">{row.bridgeName}</td>
+                      <td className="border border-zinc-200 px-2 py-1.5 font-mono font-semibold">
+                        {row.pierNo}
+                      </td>
+                      <td className="border border-zinc-200 px-2 py-1.5">{row.orientation}</td>
+                      <td className="border border-zinc-200 px-2 py-1.5 font-mono text-[10.5px]">
+                        {row.captureTime}
+                      </td>
+                      <td className="border border-zinc-200 px-2 py-1.5 font-mono text-[10.5px]">
+                        {row.rawFileName}
+                      </td>
+                      <td className="border border-zinc-200 px-2 py-1.5">
+                        <button
+                          type="button"
+                          aria-pressed={isSelectedFrame}
+                          onClick={() => {
+                            setActiveFrameIdx(idx);
+                            window.setTimeout(() => {
+                              framePreviewRef.current?.scrollIntoView({
+                                behavior: 'smooth',
+                                block: 'nearest',
+                              });
+                            }, 40);
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10.5px] font-semibold transition-colors ${
+                            isSelectedFrame
+                              ? 'bg-zinc-900 text-white'
+                              : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200'
+                          }`}
+                        >
+                          <Play className="h-2.5 w-2.5 fill-current" />
+                          {row.videoTimestamp}
+                          {isSelectedFrame && (
+                            <span className="ml-0.5 font-sans text-[9.5px] text-emerald-300">
+                              定位中
+                            </span>
+                          )}
+                        </button>
+                      </td>
+                      <td
+                        className={`border px-2 py-1.5 transition-all ${
+                          isClipped
+                            ? 'border-rose-200 bg-rose-50/50 text-rose-300 opacity-40'
+                            : 'border-zinc-200 bg-white text-zinc-800'
+                        }`}
+                      >
+                        {config.includeDefectGradeConclusion
+                          ? '⚠️ 评定结论：桩基局部Ⅲ类病害，建议限期加固'
+                          : row.fieldNote}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+
+          {/* 袁工痛点闭环：点索引时间码秒级跳到对应桥墩视频帧（彻底解决“去年7号8号墩照片分不清”） */}
+          {activeRow && (
+            <div
+              ref={framePreviewRef}
+              className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-zinc-100"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2 text-[11px]">
+                <div className="flex items-center gap-1.5 font-mono">
+                  <Film className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="font-semibold text-white">
+                    视频秒级回跳定位 · {activeRow.rawFileName}
+                  </span>
+                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                    @ {activeRow.videoTimestamp}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveFrameIdx(null)}
+                  className="inline-flex items-center gap-0.5 text-[10.5px] text-zinc-400 hover:text-white"
+                >
+                  收起帧画面
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+
+              <div className="mt-2.5 grid gap-3 sm:grid-cols-[190px_1fr]">
+                {/* 水下桩基模拟定位帧 SVG */}
+                <div className="relative overflow-hidden rounded-lg border border-zinc-800 bg-gradient-to-b from-cyan-950 via-slate-900 to-zinc-950 p-2.5">
+                  <svg viewBox="0 0 200 110" className="h-24 w-full" role="img" aria-label="水下桥墩视频定位帧示意">
+                    <defs>
+                      <pattern id="sonarGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+                        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(56,189,248,0.14)" strokeWidth="0.8" />
+                      </pattern>
+                    </defs>
+                    <rect width="200" height="110" fill="url(#sonarGrid)" />
+                    {/* 桥墩承台与桩柱轮廓 */}
+                    <rect x="64" y="10" width="72" height="20" rx="2" fill="rgba(148,163,184,0.32)" stroke="rgba(226,232,240,0.65)" strokeWidth="1.2" />
+                    <rect x="76" y="30" width="48" height="72" fill="rgba(100,116,139,0.35)" stroke="rgba(56,189,248,0.75)" strokeWidth="1.2" />
+                    {/* 局部表面冲刷纹理标记框 */}
+                    <rect x="82" y="54" width="34" height="18" rx="2" fill="none" stroke="#34d399" strokeWidth="1.4" strokeDasharray="3 2" />
+                    <line x1="100" y1="45" x2="100" y2="80" stroke="rgba(52,211,153,0.4)" strokeWidth="0.8" />
+                    <text x="8" y="16" fill="#7dd3fc" fontSize="9" fontFamily="monospace">
+                      PIER: {activeRow.pierNo}
+                    </text>
+                    <text x="8" y="102" fill="#a7f3d0" fontSize="8.5" fontFamily="monospace">
+                      TC {activeRow.videoTimestamp}
+                    </text>
+                  </svg>
+                </div>
+
+                <div className="flex flex-col justify-between text-xs">
+                  <div className="space-y-1">
+                    <p className="font-semibold text-white">
+                      点位锚定：{activeRow.bridgeName} · {activeRow.pierNo}（{activeRow.orientation}）
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-zinc-300">
+                      客观观测记录：{config.includeDefectGradeConclusion ? '⚠️ 违规混入病害评定结论' : activeRow.fieldNote}
+                    </p>
+                  </div>
+                  <p className="mt-2 rounded-lg bg-zinc-900/90 px-2.5 py-1.5 text-[10.5px] text-zinc-400">
+                    对应袁工要求 & 林可便签（“点目录直跳视频那几秒”）：平面图第 17 页上下游翻转已校准，彻底杜绝去年 P07 / P08 照片混淆。
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
