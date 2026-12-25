@@ -1,21 +1,22 @@
 import type {
   EvidenceRef,
-  LandminePreset,
+  LandmineChip,
   MemoItem,
   ProjectCardField,
-  ReconciliationInsight,
+  ProjectCaseBundle,
   TranscriptSegment,
   WeChatThread,
 } from '../types/copilot';
 
 export const PRODUCT_CONTEXT = {
   company: '沧汀水下科技',
+  assistantName: '小汐',
   productName: '汐眼 S2',
   productCategory: '带缆水下观察机器人',
   standardPackage: '主机、控制端、照明和可见光相机（支持录像、拍照、回看）',
   optionalAddons: '图像声呐、特定相机、定位附件及定制工具（按项目实际需求选配）',
   internalRules:
-    '销售可登记借测与现场演示需求；样机和人员由工程团队统一排期，定制接口或工具由研发评估，项目报价需经商务核定。',
+    '销售可登记借测与现场演示需求；样机和人员由工程团队统一排期，定制接口或工具由研发评估，项目报价须经商务核定。',
 };
 
 export const SCENE_META = {
@@ -25,7 +26,7 @@ export const SCENE_META = {
   salesOwner: '林可',
   lastCardSavedAt: '2026-12-15',
   visitTime: '2026-12-22 15:18',
-  workbenchTime: '2026-12-22 18:00（拜访结束回程复盘）',
+  workbenchTime: '2026-12-22 周二 18:00',
   relatedBridgeProjectId: 'CT-26110',
   relatedBridgeProjectName: '北洄河跨河桥梁水下巡查（望桐桥）',
 };
@@ -80,17 +81,6 @@ export const ORIGINAL_PROJECT_CARD: ProjectCardField[] = [
       '贺工约了运行中心，下周二下午过去。他可能赶不回来，到时打电话。让我带段机械爪抓东西的视频，说他们有人在展会上看过。',
   },
 ];
-
-export const TRANSCRIPT_META = {
-  header: '备忘录自动转写　砚湖-运行楼　2026.12.22 15:18　普通话　[合并相邻发言：开]',
-  environmentNote: '本段有免提电话及对讲机串音',
-  speakerMap: [
-    { raw: '发言人A', name: '邱主任', role: '业主 · 砚湖水库运行中心（决策把关）', tone: 'amber' as const },
-    { raw: '发言人B', name: '林可', role: '我方 · 沧汀销售（现场拜访）', tone: 'sky' as const },
-    { raw: '发言人C', name: '吕师傅', role: '业主 · 水库运行班（一线巡检执行）', tone: 'emerald' as const },
-    { raw: '发言人D', name: '贺旭', role: '代理 · 沅砺工程（工程部 · 免提接入）', tone: 'violet' as const },
-  ],
-};
 
 export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
   {
@@ -200,7 +190,6 @@ export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
     speakerTone: 'emerald',
     rawText:
       '早发现了，上周是又看见了。[对讲机] 收到收到。哎小方点一下右边那个，那个才是今年。那个露出来的是旧的绳子。不是，那一团是不是渔网我也没跟你说一定是渔网。',
-    resolvedNote: '缠绕物含露出的旧绳子，但是否为渔网无法确认，水下缠绕形态不明。',
   },
   {
     id: 'tr-0234',
@@ -220,8 +209,7 @@ export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
     speakerTone: 'amber',
     rawText:
       '哎，检查是检查，清是清。说句实话，看一眼你跟我讲能整我也不敢点头。我先要知道那是个什么，扯到哪里了。你写一下要些什么给我，比方说要我们提供哪一年的资料，谁到场。别给我写一堆你们自己那个介绍，那个贺工给我转了两份了。',
-    resolvedNote:
-      '业主明确划定边界与禁忌：① 检查与清理必须分开，清杂需先摸清是什么、扯到哪；② 只需发资料年份与到场人员清单；③ 严禁再发沧汀公司介绍（已收两份反感）。',
+    resolvedNote: '明确划定边界与禁忌：检查与清理分开、只需发资料年份与到场人员清单、严禁再发公司介绍。',
   },
   {
     id: 'tr-0302',
@@ -231,7 +219,7 @@ export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
     resolvedRole: '业主 · 运行班',
     speakerTone: 'emerald',
     rawText: '电源在后面，你把那个柜门推一下。哦开了开了。这个爪爪好小嘛。',
-    resolvedNote: '一线运行人员直观反馈 S2 选配机械爪尺寸过小，与“一床被子大”的拦污栅缠绕物严重不匹配。',
+    resolvedNote: '一线运行人员直观反馈 S2 选配机械爪尺寸过小，与“一床被子大”缠绕物严重不匹配。',
   },
   {
     id: 'tr-0309',
@@ -261,7 +249,7 @@ export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
     speakerTone: 'violet',
     rawText:
       '……我提一下啊，我就说那个打个总的呗。你加上去也没有多少钱。咱这边跟他们有个框架，按次数走方便。那个到周四，那个就是，前面你给我的七号的那个表……',
-    resolvedNote: '代理贺旭外放状态强推“打包走维修框架”，并当场串台提起另一项目（北洄河望桐桥 7 号墩巡查表）。',
+    resolvedNote: '贺旭外放强推打包走维修框架，并当场串台提起望桐桥 7 号墩巡查表。',
   },
   {
     id: 'tr-0358',
@@ -291,8 +279,7 @@ export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
     speakerTone: 'amber',
     rawText:
       '贺总我邱啊。你先停一停。咱那框架是维修那边，我们查坝子走的哪一个还不一定，这个话我不能在这儿说是你们接了。先写检查能给我什么，再有旁边那个我们要看清楚。你别让人家先写保证清干净。',
-    resolvedNote:
-      '业主当场否决代理口风：① 维修框架属维修口，查坝走哪项资金/合同未定，未承诺直接交由沅砺承接；② 严禁在方案中先写“保证清干净”。',
+    resolvedNote: '邱主任当场否决代理口风：维修框架未必适用查坝，且严禁在方案中先写“保证清干净”。',
   },
   {
     id: 'tr-0447',
@@ -312,7 +299,6 @@ export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
     speakerTone: 'emerald',
     rawText:
       '他听不见了。刚才那个表，我看一下哈，里面没写要那个全，什么全景的，目前只要能跟我之前那几个点，那个每个点上次长什么样，这次长什么样。不一定说有问题了哦，是人家来查，我要翻得到的。',
-    resolvedNote: '明确坝面检查交付核心：无需花哨全景，关键是与历史旧照同点位逐点对比留档，供上级检查随时翻阅。',
   },
   {
     id: 'tr-0524',
@@ -332,8 +318,6 @@ export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
     speakerTone: 'amber',
     rawText:
       '这礼拜四是我们自己调班开短会。你把要资料的东西先发，现在口头讲的他出了门就都还给我了。我会前给他们分一下。方案价格往后放。缺什么，哪几张图别要我整套图纸搬过来，带不走。',
-    resolvedNote:
-      '发邱主任材料的三大铁律：① 赶在周四短会前（周三下午）先发资料需求清单；② 方案与价格往后放（禁提价格）；③ 指明具体缺哪几张图，禁索要整套图纸。',
   },
   {
     id: 'tr-0554',
@@ -353,7 +337,6 @@ export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
     resolvedRole: '业主 · 运行中心',
     speakerTone: 'amber',
     rawText: '[有人敲门] 小赵你那个钥匙先给我。时间啊？过完节，等你发我东西我再看。你说哪个节？',
-    resolvedNote: '预计现场作业窗口在元旦节后，取决于明天资料清单提交及水库内部排期。',
   },
   {
     id: 'tr-0620',
@@ -364,7 +347,6 @@ export const TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [
     speakerTone: 'emerald',
     rawText:
       '我这片发不出去啊，那个是平板里面的。我叫小方给你弄一个去掉那几行字的。你要看上次的在资料室看吧，他们不准外发整套的。',
-    resolvedNote: '保密红线：往年整套历史影像存放在资料室，严禁外发，只能现场查阅；平板内水面/近处局部图需小方去字脱敏。',
   },
   {
     id: 'tr-0635',
@@ -391,8 +373,8 @@ export const SALES_MEMOS: MemoItem[] = [
     lineNo: 2,
     text: '旧照片标位置了没？',
     status: 'action_required',
-    statusLabel: '写入明日清单',
-    aiNote: '需在发邱主任的资料清单中核实往年接缝影像是否附带桩号/高程/位置索引。',
+    statusLabel: '已写入明日清单',
+    aiNote: '已在发邱主任清单中核实往年接缝影像是否附带桩号/高程/位置索引。',
   },
   {
     id: 'memo-3',
@@ -400,7 +382,7 @@ export const SALES_MEMOS: MemoItem[] = [
     text: '明天下午发邱主任，要哪几张图，谁到场。公司介绍别发了',
     status: 'action_required',
     statusLabel: '周三下午硬节点',
-    aiNote: '已绑定业主红线守卫：清单仅列具体局部图纸/旧片调阅需求与配合人员，自动拦截任何公司简介字眼。',
+    aiNote: '已自动剔除全部公司宣传话术，并启用红线守卫防误发。',
   },
   {
     id: 'memo-4',
@@ -408,39 +390,39 @@ export const SALES_MEMOS: MemoItem[] = [
     text: '进水口那团东西，网还是袋子？水深没问到',
     status: 'risk_gap',
     statusLabel: '关键参数漏问',
-    aiNote: '现场 01:12 把“16万”和“16米”问混后未再追问水深；缺水深与材质前严禁对清杂定价或承诺包清。',
+    aiNote: '现场 01:12 把“16万”和“16米”问混后未追问水深；已在清单补问并锁住清杂盲目报价。',
   },
   {
     id: 'memo-5',
     lineNo: 5,
     text: '夹瓶子那个爪子能用吗，找研发问下',
     status: 'action_required',
-    statusLabel: '转内部研发评估',
-    aiNote: '已生成对内工具组评估单：结合“一床被子大+露出旧绳”工况核实 S2 机械爪边界及缠缆风险。',
+    statusLabel: '已拟研发评估单',
+    aiNote: '结合“一床被子大+露出旧绳”工况提请工具组评估 S2 小夹爪边界及缠缆风险。',
   },
   {
     id: 'memo-6',
     lineNo: 6,
     text: '16万邱主任都没听过',
     status: 'risk_gap',
-    statusLabel: 'CRM 泡沫预警',
-    aiNote: '对应原卡 16 万预估严重失真，须在 Step 2 拍板修正系统预估金额并拆分立项口径。',
+    statusLabel: 'CRM 泡沫已挤出',
+    aiNote: '已将系统预估从 16 万全包纠偏为“一期单次坝检核价 + 二期清杂暂空待摸排”。',
   },
   {
     id: 'memo-7',
     lineNo: 7,
     text: '周四的会要我去吗？贺工说的7号表，是桥上那张？',
     status: 'answered_later',
-    statusLabel: '已被傍晚微信解答',
-    aiNote: '两问均已消解：① 邱主任 17:10 微信明确周四交接班短会不用去；② 贺旭 17:33 微信证实即为望桐桥 7 号墩表。',
+    statusLabel: '傍晚微信已解答',
+    aiNote: '① 邱主任 17:10 确认周四免到场（排班已释放）；② 贺旭 17:33 证实即望桐桥 P07 表缺右列问题（已联动北洄河项目修复）。',
   },
 ];
 
 export const WECHAT_THREADS: WeChatThread[] = [
   {
     id: 'qiu',
-    contactName: '邱主任',
-    contactRole: '业主 · 砚湖水库运行中心',
+    contactName: '邱主任（砚湖水库运行中心）',
+    contactRole: '业主决策人',
     dateLabel: '12 月 22 日 傍晚',
     messages: [
       {
@@ -459,7 +441,7 @@ export const WECHAT_THREADS: WeChatThread[] = [
         sender: '邱主任',
         isSelf: false,
         text: '周四我们交接班碰一下，你不用专门跑过来',
-        tag: { text: '解答随记 #7：周四免到场', tone: 'info' },
+        tag: { text: '排班免跑：释放周四外勤', tone: 'info' },
       },
       {
         id: 'wx-qiu-3',
@@ -482,8 +464,8 @@ export const WECHAT_THREADS: WeChatThread[] = [
   },
   {
     id: 'he',
-    contactName: '贺旭',
-    contactRole: '代理 · 沅砺工程服务有限公司',
+    contactName: '贺旭（沅砺工程）',
+    contactRole: '渠道代理商 · 同时跟进北洄河与砚湖',
     dateLabel: '12 月 22 日 傍晚',
     messages: [
       {
@@ -511,7 +493,7 @@ export const WECHAT_THREADS: WeChatThread[] = [
         sender: '贺旭',
         isSelf: false,
         text: '还有望桐7号墩那张表，许工说打出来最右边一列没了，你调一下再发我个 PDF 吧',
-        tag: { text: '跨项目串台：CT-26110 北洄河桥梁', tone: 'cross' },
+        tag: { text: '跨项目串台：CT-26110 北洄河望桐桥 P07 表', tone: 'cross' },
       },
       {
         id: 'wx-he-4',
@@ -528,6 +510,7 @@ export const WECHAT_THREADS: WeChatThread[] = [
 export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   cardAmount: {
     id: 'ev-card-amount',
+    caseId: 'sceneC',
     source: 'card',
     targetId: 'card-amount',
     label: '原项目卡 · 预估16万',
@@ -535,6 +518,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   cardLog1209: {
     id: 'ev-card-1209',
+    caseId: 'sceneC',
     source: 'card',
     targetId: 'card-log-1209',
     label: '原项目卡 · 12/09记录',
@@ -542,6 +526,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0051: {
     id: 'ev-tr-0051',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0051',
     label: '录音 00:51 · 吕师傅',
@@ -549,6 +534,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0112: {
     id: 'ev-tr-0112',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0112',
     label: '录音 01:12 · 水深问混',
@@ -556,6 +542,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0143: {
     id: 'ev-tr-0143',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0143',
     label: '录音 01:43 · 邱主任',
@@ -563,6 +550,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0242: {
     id: 'ev-tr-0242',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0242',
     label: '录音 02:42 · 邱主任',
@@ -570,6 +558,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0302: {
     id: 'ev-tr-0302',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0302',
     label: '录音 03:02 · 吕师傅',
@@ -577,6 +566,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0342: {
     id: 'ev-tr-0342',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0342',
     label: '录音 03:42 · 贺旭串台',
@@ -584,6 +574,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0425: {
     id: 'ev-tr-0425',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0425',
     label: '录音 04:25 · 邱主任',
@@ -591,6 +582,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0501: {
     id: 'ev-tr-0501',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0501',
     label: '录音 05:01 · 吕师傅',
@@ -598,6 +590,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0537: {
     id: 'ev-tr-0537',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0537',
     label: '录音 05:37 · 邱主任',
@@ -605,6 +598,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   tr0620: {
     id: 'ev-tr-0620',
+    caseId: 'sceneC',
     source: 'transcript',
     targetId: 'tr-0620',
     label: '录音 06:20 · 吕师傅',
@@ -612,6 +606,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   memo3: {
     id: 'ev-memo-3',
+    caseId: 'sceneC',
     source: 'memo',
     targetId: 'memo-3',
     label: '随记 #3 · 禁发介绍',
@@ -619,6 +614,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   memo4: {
     id: 'ev-memo-4',
+    caseId: 'sceneC',
     source: 'memo',
     targetId: 'memo-4',
     label: '随记 #4 · 水深漏问',
@@ -626,6 +622,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   memo6: {
     id: 'ev-memo-6',
+    caseId: 'sceneC',
     source: 'memo',
     targetId: 'memo-6',
     label: '随记 #6 · 16万落空',
@@ -633,6 +630,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   wxQiu1: {
     id: 'ev-wx-qiu-1',
+    caseId: 'sceneC',
     source: 'wechat',
     targetId: 'wx-qiu-1',
     label: '微信 · 邱主任 17:09',
@@ -640,6 +638,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   wxQiu2: {
     id: 'ev-wx-qiu-2',
+    caseId: 'sceneC',
     source: 'wechat',
     targetId: 'wx-qiu-2',
     label: '微信 · 邱主任 17:10',
@@ -647,6 +646,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   wxQiu4: {
     id: 'ev-wx-qiu-4',
+    caseId: 'sceneC',
     source: 'wechat',
     targetId: 'wx-qiu-4',
     label: '微信 · 邱主任 17:18',
@@ -654,6 +654,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   wxHe12: {
     id: 'ev-wx-he-2',
+    caseId: 'sceneC',
     source: 'wechat',
     targetId: 'wx-he-2',
     label: '微信 · 贺旭 17:31-32',
@@ -661,6 +662,7 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
   wxHe3: {
     id: 'ev-wx-he-3',
+    caseId: 'sceneC',
     source: 'wechat',
     targetId: 'wx-he-3',
     label: '微信 · 贺旭 17:33',
@@ -668,91 +670,115 @@ export const EVIDENCE_INDEX: Record<string, EvidenceRef> = {
   },
 };
 
-export const RECONCILIATION_INSIGHTS: ReconciliationInsight[] = [
-  {
-    id: 'insight-budget-scope',
-    severity: 'critical',
-    badge: '认知反转 · 泡沫预警',
-    title: '“16 万全包走维修框架”系代理单方臆测，业主明确“检查归检查、清归清”',
-    preVisitAssumption: '原项目卡记预估 16 万元，拟将坝面检查与进水口清杂打包一次做完，走沅砺既有维修框架按次结算。',
-    verifiedReality:
-      '邱主任从未听过 16 万，且当场打断贺旭：维修框架属维修口，查坝资金路径未定、未确认交沅砺承接；目前计划内确定的仅有「迎水面接缝与历史旧片同点位对比复查」。',
-    actionGuidance: '立即在系统挤出 16 万虚高预期，报价与沟通严格拆开“计划内坝检”与“待探查清杂”，同步向贺旭核实维修框架真实清单。',
-    evidences: [
-      EVIDENCE_INDEX.cardAmount,
-      EVIDENCE_INDEX.cardLog1209,
-      EVIDENCE_INDEX.tr0143,
-      EVIDENCE_INDEX.tr0242,
-      EVIDENCE_INDEX.tr0425,
-      EVIDENCE_INDEX.tr0501,
-      EVIDENCE_INDEX.memo6,
-    ],
-  },
-  {
-    id: 'insight-hardware-depth',
-    severity: 'critical',
-    badge: '硬件边界 · 参数缺失',
-    title: '拦污栅缠绕物“如被子大”且真实水深漏问，S2 小机械爪严禁贸然承诺包清',
-    preVisitAssumption: '带去水池夹矿泉水瓶的选配机械爪视频，原想探讨能否顺手把杂物抓上来。',
-    verifiedReality:
-      '缠绕物位于水下拦污栅外侧、体积如一床被子、露出旧绳但网/袋未明；吕师傅直指 S2 夹爪“好小”；且现场因“16万/16米”口误打岔，直至散会仍未问出真实水深。',
-    actionGuidance: '严禁在周五给贺旭的概算中承诺包清或拍脑袋报清杂费（贺旭微信亦已松口可先空着）；需先转内部工具研发组评估并补问水深。',
-    evidences: [
-      EVIDENCE_INDEX.tr0051,
-      EVIDENCE_INDEX.tr0112,
-      EVIDENCE_INDEX.tr0302,
-      EVIDENCE_INDEX.memo4,
-      EVIDENCE_INDEX.wxHe12,
-    ],
-  },
-  {
-    id: 'insight-owner-taboos',
-    severity: 'warning',
-    badge: '业主红线 · 节点更新',
-    title: '周四短会确认免到场；明日下午发邱主任清单有 3 条明确禁忌',
-    preVisitAssumption: '随记曾疑惑“周四的会要我去吗？”并试图让吕师傅先微信发上次拍接缝的照片。',
-    verifiedReality:
-      '傍晚邱主任微信已明确周四交接班碰头不用去，但须在明日（周三）下午前发去资料与人员配合清单；且划定红线：① 别发公司介绍（贺工已转两份）；② 方案价格往后放；③ 资料室整套旧片严禁外发、禁索要全套图纸。',
-    actionGuidance: '明日下午发邱主任的消息仅聚焦“需调阅哪年哪几张接缝资料/位置索引 + 现场配合人员”，启用红线守卫拦截违规词。',
-    evidences: [
-      EVIDENCE_INDEX.tr0242,
-      EVIDENCE_INDEX.tr0537,
-      EVIDENCE_INDEX.tr0620,
-      EVIDENCE_INDEX.memo3,
-      EVIDENCE_INDEX.wxQiu1,
-      EVIDENCE_INDEX.wxQiu2,
-      EVIDENCE_INDEX.wxQiu4,
-    ],
-  },
-  {
-    id: 'insight-cross-project',
-    severity: 'info',
-    badge: '跨项目降噪 · CT-26110',
-    title: '识别并隔离代理串台事项：望桐桥 7 号墩巡查表打印缺列重发 PDF',
-    verifiedReality:
-      '贺旭在现场电话（03:42）与傍晚微信（17:33）两次插入“望桐 7 号墩表打印出来最右边一列没了，调一下重发 PDF”，已核实属于另一跟进项目「CT-26110 北洄河桥梁巡查」。',
-    actionGuidance: '一键剥离归档至 CT-26110 待办池，仅在回复贺旭微信末尾附一句简短回执，避免两个项目资料与报价混淆。',
-    evidences: [EVIDENCE_INDEX.tr0342, EVIDENCE_INDEX.wxHe3],
-  },
-];
-
-export const QIU_LANDMINE_PRESETS: LandminePreset[] = [
+export const QIU_LANDMINE_PRESETS: LandmineChip[] = [
   {
     id: 'preset-intro',
-    label: '+ 试填踩雷：顺附沧汀公司简介',
+    label: '+ 试测踩雷：顺附沧汀公司简介',
     injectedText: '\n另外随信附上我们沧汀水下科技的公司介绍与汐眼 S2 产品彩页供您和领导参阅。',
-    description: '测试触发「禁发公司介绍」红线（贺工已转两份，邱主任明确反感）',
   },
   {
     id: 'preset-price',
-    label: '+ 试填踩雷：提前试探 16 万报价',
+    label: '+ 试测踩雷：提前试探 16 万报价',
     injectedText: '\n费用方面，此前初步估算的 16 万元打包方案价格我们也可以在周四会前先报给您参考。',
-    description: '测试触发「禁提方案价格」红线（邱主任要求方案价格往后放，且从未听过 16 万）',
   },
   {
     id: 'preset-archive',
-    label: '+ 试填踩雷：要求微信外发整套原片',
+    label: '+ 试测踩雷：要求微信外发整套原片',
     injectedText: '\n为方便提前比对，还是麻烦您安排把资料室那套旧片子整套打包发我微信或网盘，连同全套大坝图纸一起发来。',
-    description: '测试触发「资料室保密禁外发」红线（邱主任 17:18 明确整套不能往外发，仅限到场开门调阅）',
   },
 ];
+
+export const SCENE_C_BUNDLE: ProjectCaseBundle = {
+  caseId: 'sceneC',
+  projectCode: 'CT-26114',
+  shortTitle: '砚湖水库大坝',
+  fullTitle: '砚湖大坝水下检查及进水口杂物清理',
+  clientLabel: '邱主任/吕师傅（业主）· 贺旭（代理·沅砺）',
+  visitDateLabel: '今日 12 月 22 日 刚跑完',
+  packetTraySubtitle: '运行楼录音 06:35 + 便签 7 行 + 邱主任/贺旭傍晚微信',
+  avatarEmoji: '🌊',
+  packetAttachments: [
+    { icon: 'audio', title: '砚湖-运行楼 15:18 录音转写', meta: '06:35 · 含电话外放与对讲机', sourceTab: 'transcript' },
+    { icon: 'memo', title: '手机随手记 (16:39)', meta: '7条 · 含漏问水深与周四疑问', sourceTab: 'memo' },
+    { icon: 'wechat', title: '邱主任 & 贺旭傍晚微信', meta: '8条 · 含免跑确认与桥梁串台', sourceTab: 'wechat' },
+    { icon: 'card', title: 'CRM 原项目卡 (12/15)', meta: '旧记 16万打包 / 维修框架', sourceTab: 'card' },
+  ],
+  processingSteps: [
+    '还原 4 位说话人（邱主任 / 林可 / 吕师傅 / 贺旭电话），纠错“拦屋山→拦污栅”并定位“16万/16米”口误漏问真水深',
+    '挤出 CRM 泡沫：邱主任未听过 16 万且否定直接套维修框架，已拆分为「一期迎水面坝检 + 二期清杂暂空拒保」',
+    '自动更新排班并分流跨案急活：周四水库短会标为「免跑」；贺旭插播的「望桐桥 P07 缺右列调 PDF」已流转至北洄河案',
+    '已代拟 3 份防踩雷事项：发邱主任清单（已避 3 禁忌）、回贺旭拆项概算（待你填商务核价槽）、提报研发工具组夹爪评估',
+  ],
+  assistantSummaryLine:
+    '刚跑完的砚湖水库材料我全部帮你理顺办妥了：**周四水库短会已帮你标为免跑**，贺工微信里插播的**望桐桥 P07 打印缺列问题也已自动同步到北洄河项目**；下面 3 件待发事项已排好雷，你填一下一期坝检核定价就能全部发走：',
+  originalCardSavedAt: '2026-12-15',
+  originalCardFields: ORIGINAL_PROJECT_CARD,
+  transcriptHeader: '备忘录自动转写　砚湖-运行楼　2026.12.22 15:18　普通话　[合并相邻发言：开]',
+  transcriptEnvNote: '本段有免提电话及对讲机串音',
+  speakers: [
+    { raw: '发言人A', name: '邱主任', role: '业主 · 砚湖水库运行中心（决策把关）', tone: 'amber' },
+    { raw: '发言人B', name: '林可', role: '我方 · 沧汀销售（现场拜访）', tone: 'sky' },
+    { raw: '发言人C', name: '吕师傅', role: '业主 · 水库运行班（一线巡检执行）', tone: 'emerald' },
+    { raw: '发言人D', name: '贺旭', role: '代理 · 沅砺工程（工程部 · 免提接入）', tone: 'violet' },
+  ],
+  transcriptSegments: TRANSCRIPT_SEGMENTS,
+  memos: SALES_MEMOS,
+  wechatThreads: WECHAT_THREADS,
+  reconciliationPoints: [
+    {
+      id: 'c-rec-1',
+      tag: '16万泡沫与范围切分',
+      tone: 'critical',
+      oldBelief: '原卡听信代理记了“16 万打包一次做完，走既有维修框架结算”。',
+      realFact:
+        '邱主任从未听过 16 万、指出维修框架未必适用查坝，且要求“检查归检查、清归清”；目前计划内确定的仅有迎水面接缝同点位对比复查。',
+      evidences: [
+        EVIDENCE_INDEX.cardAmount,
+        EVIDENCE_INDEX.cardLog1209,
+        EVIDENCE_INDEX.tr0143,
+        EVIDENCE_INDEX.tr0242,
+        EVIDENCE_INDEX.tr0425,
+        EVIDENCE_INDEX.tr0501,
+        EVIDENCE_INDEX.memo6,
+      ],
+    },
+    {
+      id: 'c-rec-2',
+      tag: '小夹爪边界 & 漏问水深',
+      tone: 'critical',
+      oldBelief: '带水池夹矿泉水瓶的小机械爪视频，想探讨顺手抓出杂物。',
+      realFact:
+        '水下拦污栅外缠绕物“如一床被子大”露旧绳，吕师傅嫌小爪太小；且现场口误把 16 万当水深打岔后漏问了真水深，清杂项必须先留空拒保。',
+      evidences: [
+        EVIDENCE_INDEX.tr0051,
+        EVIDENCE_INDEX.tr0112,
+        EVIDENCE_INDEX.tr0302,
+        EVIDENCE_INDEX.memo4,
+        EVIDENCE_INDEX.wxHe12,
+      ],
+    },
+    {
+      id: 'c-rec-3',
+      tag: '业主三禁忌 & 跨案剥离',
+      tone: 'warning',
+      oldBelief: '疑惑周四要不要去开会、想让老吕微信先发旧照片，且混入了贺旭催桥表的消息。',
+      realFact:
+        '周四短会免到场；明日下午发邱主任清单禁公司介绍、禁提报价、资料室整套旧片禁外发；贺旭催的望桐桥 P07 打印缺列已剥离至 CT-26110。',
+      evidences: [
+        EVIDENCE_INDEX.tr0537,
+        EVIDENCE_INDEX.tr0620,
+        EVIDENCE_INDEX.memo3,
+        EVIDENCE_INDEX.wxQiu1,
+        EVIDENCE_INDEX.wxQiu2,
+        EVIDENCE_INDEX.wxQiu4,
+        EVIDENCE_INDEX.tr0342,
+        EVIDENCE_INDEX.wxHe3,
+      ],
+    },
+  ],
+  quickPrompts: [
+    '周四水库的短会我还要去吗？',
+    '进水口真实水深到底是多少米？能包清吗？',
+    '发给邱主任的清单有哪些绝对不能碰的红线？',
+  ],
+};

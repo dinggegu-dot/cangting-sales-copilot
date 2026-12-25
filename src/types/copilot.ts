@@ -1,7 +1,9 @@
+export type ProjectCaseId = 'sceneC' | 'sceneB' | 'sceneA';
 export type SourceType = 'card' | 'transcript' | 'memo' | 'wechat';
 
 export interface EvidenceRef {
   id: string;
+  caseId: ProjectCaseId;
   source: SourceType;
   targetId: string;
   label: string;
@@ -22,10 +24,17 @@ export interface TranscriptCorrection {
   reason: string;
 }
 
+export interface SpeakerProfile {
+  raw: string;
+  name: string;
+  role: string;
+  tone: 'amber' | 'sky' | 'emerald' | 'violet';
+}
+
 export interface TranscriptSegment {
   id: string;
   timestamp: string;
-  rawSpeaker: '发言人A' | '发言人B' | '发言人C' | '发言人D';
+  rawSpeaker: string;
   resolvedSpeaker: string;
   resolvedRole: string;
   speakerTone: 'amber' | 'sky' | 'emerald' | 'violet';
@@ -45,7 +54,7 @@ export interface MemoItem {
 
 export interface WeChatMessage {
   id: string;
-  threadId: 'qiu' | 'he';
+  threadId: string;
   time: string;
   sender: string;
   isSelf: boolean;
@@ -57,36 +66,36 @@ export interface WeChatMessage {
 }
 
 export interface WeChatThread {
-  id: 'qiu' | 'he';
+  id: string;
   contactName: string;
   contactRole: string;
   dateLabel: string;
   messages: WeChatMessage[];
 }
 
-export interface ReconciliationInsight {
+export interface ExcelPreviewTable {
+  fileName: string;
+  caption: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface ReconciliationPoint {
   id: string;
-  severity: 'critical' | 'warning' | 'info';
-  badge: string;
-  title: string;
-  preVisitAssumption?: string;
-  verifiedReality: string;
-  actionGuidance: string;
+  tag: string;
+  tone: 'critical' | 'warning' | 'info';
+  oldBelief: string;
+  realFact: string;
   evidences: EvidenceRef[];
 }
 
-export type ScopeStrategy = 'split_and_hold_clearing' | 'bundle_tentative';
-export type CrmAmountStrategy = 'deflate_to_pending' | 'keep_16w_with_warning';
-export type CrossProjectStrategy = 'split_to_ct26110' | 'keep_in_current';
-
-export interface DecisionState {
-  scopeStrategy: ScopeStrategy;
-  crmAmountStrategy: CrmAmountStrategy;
-  crossProjectStrategy: CrossProjectStrategy;
-   decisionsConfirmed: boolean;
+export interface CrmDiffItem {
+  field: string;
+  before: string;
+  after: string;
+  tag: '纠偏' | '新增';
+  evidence?: EvidenceRef;
 }
-
-export type OutputTabKey = 'qiu' | 'he' | 'internal' | 'crm';
 
 export interface GuardrailRuleResult {
   ruleId: string;
@@ -98,18 +107,100 @@ export interface GuardrailRuleResult {
   evidence: EvidenceRef;
 }
 
-export interface LandminePreset {
+export interface LandmineChip {
   id: string;
   label: string;
   injectedText: string;
-  description: string;
 }
 
-export interface CrmFieldDiff {
-  field: string;
-  before: string;
-  after: string;
-  changeType: 'corrected' | 'added' | 'unchanged';
-  reason: string;
-  evidence?: EvidenceRef;
+export interface ScheduleItem {
+  id: string;
+  caseId: ProjectCaseId;
+  projectCode: string;
+  projectShort: string;
+  dateTimeLabel: string;
+  category: 'trip_saved' | 'reply_deadline' | 'engineering_dispatch' | 'cross_urgent';
+  badge: string;
+  title: string;
+  detail: string;
+  evidence: EvidenceRef;
+  defaultConfirmed?: boolean;
+  actionButtonLabel?: string;
 }
+
+export interface BridgeSampleRow {
+  bridgeName: string;
+  pierNo: string;
+  orientation: string;
+  captureTime: string;
+  rawFileName: string;
+  videoTimestamp: string;
+  fieldNote: string;
+}
+
+export interface BridgeSampleConfig {
+  orientationMode: 'portrait_clipped' | 'landscape_fixed';
+  hideCompanyLogo: boolean;
+  showSampleWatermark: boolean;
+  includeDefectGradeConclusion: boolean;
+}
+
+export interface PacketAttachmentSummary {
+  icon: 'audio' | 'memo' | 'wechat' | 'excel' | 'card';
+  title: string;
+  meta: string;
+  sourceTab: SourceType;
+}
+
+export interface ProjectCaseBundle {
+  caseId: ProjectCaseId;
+  projectCode: string;
+  shortTitle: string;
+  fullTitle: string;
+  clientLabel: string;
+  visitDateLabel: string;
+  packetTraySubtitle: string;
+  avatarEmoji: string;
+  packetAttachments: PacketAttachmentSummary[];
+  processingSteps: string[];
+  assistantSummaryLine: string;
+  originalCardSavedAt: string;
+  originalCardFields: ProjectCardField[];
+  transcriptHeader: string;
+  transcriptEnvNote?: string;
+  speakers: SpeakerProfile[];
+  transcriptSegments: TranscriptSegment[];
+  memos: MemoItem[];
+  wechatThreads: WeChatThread[];
+  excelAttachment?: ExcelPreviewTable;
+  reconciliationPoints: ReconciliationPoint[];
+  quickPrompts: string[];
+}
+
+export type TimelineEvent =
+  | {
+      id: string;
+      kind: 'packet_dropped';
+      caseId: ProjectCaseId;
+      timestamp: string;
+    }
+  | {
+      id: string;
+      kind: 'assistant_processed';
+      caseId: ProjectCaseId;
+      timestamp: string;
+    }
+  | {
+      id: string;
+      kind: 'user_question';
+      text: string;
+      timestamp: string;
+    }
+  | {
+      id: string;
+      kind: 'assistant_answer';
+      text: string;
+      timestamp: string;
+      evidences?: EvidenceRef[];
+      suggestDropCaseId?: ProjectCaseId;
+    };

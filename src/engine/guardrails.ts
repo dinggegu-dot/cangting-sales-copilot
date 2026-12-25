@@ -1,15 +1,13 @@
+import { SCENE_A_EVIDENCE } from '../data/sceneA';
+import { SCENE_B_EVIDENCE } from '../data/sceneB';
 import { EVIDENCE_INDEX } from '../data/sceneC';
-import type { DecisionState, GuardrailRuleResult } from '../types/copilot';
+import type { BridgeSampleConfig, GuardrailRuleResult } from '../types/copilot';
 import { PRICE_SLOT_TOKEN, isValidPositivePrice } from './draftComposer';
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * 将文本切分为最小语义子句（以标点、换行及转折词为界），
- * 防止“虽然不用搬全套图纸、但请把整套旧片发我”在同一长句中被免责过滤误吞后半句违规诉求。
- */
 function splitIntoClauses(text: string): string[] {
   return text
     .split(/(?:[，。；！？、\n]+|(?:\s*(?:但是|但|不过|只是|然而)\s*))/g)
@@ -38,12 +36,48 @@ function collectMatches(text: string, patterns: Array<{ label: string; regex: Re
   return Array.from(hits);
 }
 
-/**
- * 业主邱主任草稿实时禁忌红线检测引擎
- * 覆盖三条硬红线，并对每一条均按最小语义分句剔除合规免责表述（如“不发公司介绍 / 方案价格往后放 / 无需外发整套”）。
- */
+function checkVerifiedPriceInDraft(draftText: string, verifiedPriceWan: string) {
+  const hasUnfilledToken = draftText.includes(PRICE_SLOT_TOKEN);
+  const cleanPrice = verifiedPriceWan.trim();
+  const validSlotNumber = isValidPositivePrice(cleanPrice);
+
+  const exactPriceRegex = validSlotNumber
+    ? new RegExp(`(?:^|[^\\d.])${escapeRegExp(cleanPrice)}\\s*万(?:元)?(?!\\d)`)
+    : null;
+  const draftHasExactVerifiedPrice = Boolean(exactPriceRegex?.test(draftText));
+
+  const allWanMentions = Array.from(draftText.matchAll(/(\d+(?:\.\d+)?)\s*万(?:元)?/g)).map(
+    (m) => m[1],
+  );
+  const unapprovedPrices = validSlotNumber
+    ? allWanMentions.filter((num) => Number(num) !== Number(cleanPrice))
+    : allWanMentions;
+
+  const passed =
+    validSlotNumber &&
+    !hasUnfilledToken &&
+    draftHasExactVerifiedPrice &&
+    unapprovedPrices.length === 0;
+
+  const failTerms: string[] = [];
+  if (!cleanPrice) {
+    failTerms.push(hasUnfilledToken ? PRICE_SLOT_TOKEN : '未填核定价');
+  } else if (!validSlotNumber) {
+    failTerms.push(`无效金额: ${cleanPrice}`);
+  } else {
+    if (hasUnfilledToken) failTerms.push(PRICE_SLOT_TOKEN);
+    if (!draftHasExactVerifiedPrice) failTerms.push(`正文缺核定价 ${cleanPrice} 万`);
+    for (const extra of unapprovedPrices) {
+      failTerms.push(`未核定金额: ${extra} 万`);
+    }
+  }
+
+  return { passed, cleanPrice, validSlotNumber, unapprovedPrices, failTerms };
+}
+
+/* ========================= 场景 C 护栏 ========================= */
+
 export function checkQiuGuardrails(draftText: string): GuardrailRuleResult[] {
-  // 红线 1：禁附沧汀公司介绍/产品宣传资料
   const introCheckText = filterNonNegatedClauses(draftText, (clause) =>
     /(?:不发|别发|无需|不用|不必|不附|不含|省略|免发).*(?:介绍|简介|彩页|宣传|手册|PPT)|(?:介绍|简介|彩页|宣传|手册|PPT).*(?:不发|免发|省去|就不发|不用发)/i.test(
       clause,
@@ -58,7 +92,6 @@ export function checkQiuGuardrails(draftText: string): GuardrailRuleResult[] {
     },
   ]);
 
-  // 红线 2：禁早提方案报价/16万/具体费用（支持阿拉伯数字、中文数字、万/万元/w/元及口语询价）
   const priceCheckText = filterNonNegatedClauses(draftText, (clause) =>
     /(?:不提|不谈|不报|不聊|不含|暂不|先不|无需|不用).*(?:报价|价格|费用|预算|多少钱)|(?:方案价格|报价|价格|费用|预算).*(?:往后放|以后再说|暂不提|先不提|不提|后置)/.test(
       clause,
@@ -75,7 +108,6 @@ export function checkQiuGuardrails(draftText: string): GuardrailRuleResult[] {
     { label: '费用预算试探', regex: /预算费用|服务费|大概多少钱|收费多少|费用方面|费用约/ },
   ]);
 
-  // 红线 3：遵守资料室保密规定（禁索要外发整套旧片/全套图纸）
   const archiveCheckText = filterNonNegatedClauses(draftText, (clause) =>
     /(?:无需|不用|不必|不要求|不准|不能|严禁|不劳|免于).*(?:外发|整套|全套|发我|搬)|(?:整套|全套|资料室).*(?:无需|不用|不必|不要求|不准|不能).*(?:外发|发我|发来|传|搬|带)/.test(
       clause,
@@ -87,10 +119,7 @@ export function checkQiuGuardrails(draftText: string): GuardrailRuleResult[] {
       regex:
         /整套[^，。；\n]{0,16}(?:发我|发来|传我|微信|网盘|邮箱|外发|打包|拷给)|(?:发我|发来|传我|外发|打包|拷给)[^，。；\n]{0,16}(?:整套|全套)/,
     },
-    {
-      label: '索要全套/整套图纸',
-      regex: /(?:全套|整套)[^，。；\n]{0,12}图纸/,
-    },
+    { label: '索要全套/整套图纸', regex: /(?:全套|整套)[^，。；\n]{0,12}图纸/ },
     {
       label: '要求资料室原片线上发来',
       regex: /资料室[^，。；\n]{0,18}(?:打包|发我|发来|发微信|发网盘|发邮箱|传过来|拷给我|全部发)/,
@@ -100,89 +129,50 @@ export function checkQiuGuardrails(draftText: string): GuardrailRuleResult[] {
   return [
     {
       ruleId: 'qiu-no-intro',
-      title: '红线 1｜严禁附带公司介绍或产品宣传册',
+      title: '禁附公司介绍或产品彩页',
       passed: introHits.length === 0,
       severity: 'block',
       matchedTerms: introHits,
       rationale:
         introHits.length === 0
-          ? '已剔除企业宣传套话，仅聚焦具体资料年份与配合人员清单。'
-          : '代理贺工此前已转过两份介绍，邱主任现场明确表示反感，再次发送会直接降低专业信任度。',
+          ? '已剔除宣传套话'
+          : '贺工此前已转过两份介绍，邱主任现场明确反感“别给我写一堆你们自己那个介绍”。',
       evidence: EVIDENCE_INDEX.tr0242,
     },
     {
       ruleId: 'qiu-no-price',
-      title: '红线 2｜严禁提前试探报价或提及金额费用',
+      title: '禁提前试探报价或提及金额',
       passed: priceHits.length === 0,
       severity: 'block',
       matchedTerms: priceHits,
       rationale:
         priceHits.length === 0
-          ? '未含任何报价或费用试探字眼，符合业主当前内部短会阶段诉求。'
-          : '邱主任明确要求“方案价格往后放”，且从未听过代理口头估的 16 万；向业主越级提价既违背业主嘱咐又破坏渠道合作边界。',
+          ? '未含价格试探字眼'
+          : '邱主任要求“方案价格往后放”且未听过 16 万，越级提价既违背业主嘱咐又破坏渠道边界。',
       evidence: EVIDENCE_INDEX.tr0537,
     },
     {
       ruleId: 'qiu-no-full-export',
-      title: '红线 3｜遵守资料室保密规定（禁索要外发整套旧片/全套图纸）',
+      title: '禁索要外发资料室整套旧片/全套图纸',
       passed: archiveHits.length === 0,
       severity: 'block',
       matchedTerms: archiveHits,
       rationale:
         archiveHits.length === 0
-          ? '已注明进场时在资料室现场核对，仅请运行班评估是否可截 1-2 张去字局部图。'
-          : '邱主任 17:18 微信已拍板“那套片子在资料室，来的时候让人开门，整套不能往外发”，强索外发触犯水库资料管理红线。',
+          ? '已注明到场在资料室当面核对'
+          : '邱主任 17:18 微信拍板“那套片子在资料室，来的时候让人开门，整套不能往外发”。',
       evidence: EVIDENCE_INDEX.wxQiu4,
     },
   ];
 }
 
-/**
- * 代理贺旭草稿职责门禁与防越界检测引擎
- */
-export function checkHeGuardrails(
+export function checkHeReservoirGuardrails(
   draftText: string,
   verifiedPriceWan: string,
-  decisions: DecisionState,
+  splitClearing: boolean,
 ): GuardrailRuleResult[] {
-  const hasUnfilledToken = draftText.includes(PRICE_SLOT_TOKEN);
-  const cleanPrice = verifiedPriceWan.trim();
-  const validSlotNumber = isValidPositivePrice(cleanPrice);
+  const priceCheck = checkVerifiedPriceInDraft(draftText, verifiedPriceWan);
 
-  // 严格数值词边界 + “万/万元”单位匹配，防止 "4.8" 被篡改为 "14.8" 或单数字 "2" 命中序号 "2." / "S2"
-  const exactPriceRegex = validSlotNumber
-    ? new RegExp(`(?:^|[^\\d.])${escapeRegExp(cleanPrice)}\\s*万(?:元)?(?!\\d)`)
-    : null;
-  const draftHasExactVerifiedPrice = Boolean(exactPriceRegex?.test(draftText));
-
-  // 同时扫描正文中出现的所有“xx万(元)”金额，防止保留核定值的同时又在别处私自编造另一笔金额
-  const allWanMentions = Array.from(draftText.matchAll(/(\d+(?:\.\d+)?)\s*万(?:元)?/g)).map(
-    (m) => m[1],
-  );
-  const unapprovedPrices = validSlotNumber
-    ? allWanMentions.filter((num) => Number(num) !== Number(cleanPrice))
-    : allWanMentions;
-
-  const pricePassed =
-    validSlotNumber &&
-    !hasUnfilledToken &&
-    draftHasExactVerifiedPrice &&
-    unapprovedPrices.length === 0;
-
-  const priceFailTerms: string[] = [];
-  if (!cleanPrice) {
-    priceFailTerms.push(hasUnfilledToken ? PRICE_SLOT_TOKEN : '未填写商务核价槽');
-  } else if (!validSlotNumber) {
-    priceFailTerms.push(`无效金额格式: ${cleanPrice}`);
-  } else {
-    if (hasUnfilledToken) priceFailTerms.push(PRICE_SLOT_TOKEN);
-    if (!draftHasExactVerifiedPrice) priceFailTerms.push(`正文缺失核定价 ${cleanPrice} 万`);
-    for (const extra of unapprovedPrices) {
-      priceFailTerms.push(`未经核定金额: ${extra} 万`);
-    }
-  }
-
-  // 检测是否越界承诺“保证清干净 / 包清”
   const clearingCheckText = filterNonNegatedClauses(draftText, (clause) =>
     /(?:不敢|不能|无法|没法|很难|难以|没把握|不承诺|暂不|切勿|严禁|不|未)[^，。；\n]{0,16}(?:保证清干净|确保清干净|包清|全部清完|清干净)/.test(
       clause,
@@ -190,71 +180,57 @@ export function checkHeGuardrails(
   );
   const overcommitHits = collectMatches(clearingCheckText, [
     {
-      label: '越界承诺清障结果',
+      label: '越界承诺包清',
       regex:
         /保证清干净|确保清干净|包清干净|打包包清|一次全部清完|包清理|肯定能清干净|保证帮你们清|顺手全部抓上来/,
     },
   ]);
-  if (decisions.scopeStrategy === 'bundle_tentative' && overcommitHits.length === 0) {
-    overcommitHits.push('Step 2 已选合并打包试抓（高危）');
+  if (!splitClearing && overcommitHits.length === 0) {
+    overcommitHits.push('已选高危打包试抓口径');
   }
 
   const asksFrameworkList =
     /框架[^。！？\n]{0,28}(?:清单|范围|名目|哪些)|清单[^。！？\n]{0,24}框架/.test(draftText);
 
-  const scopeLabel =
-    decisions.scopeStrategy === 'split_and_hold_clearing'
-      ? '一期单次坝检概算'
-      : '打包暂估金额（注：仍受下方清杂风控阻断）';
-
   return [
     {
       ruleId: 'he-price-slot',
-      title: '职责门禁｜商务核价必填槽已由销售确认且与正文一致（AI 禁编造金额）',
-      passed: pricePassed,
+      title: '商务核价必填槽已核定对齐（AI 不瞎编报价）',
+      passed: priceCheck.passed,
       severity: 'block',
-      matchedTerms: priceFailTerms,
-      rationale: pricePassed
-        ? `已准确写入经核定的${scopeLabel}（${cleanPrice} 万元），正文中无其他未经核定的虚构金额。`
-        : !cleanPrice
-          ? '沧汀工程出勤与差旅报价须经商务核定，AI 严禁替销售瞎编数字；请先填入商务核定金额后再复制发送。'
-          : !validSlotNumber
-            ? '请输入大于 0 的有效金额数字（最多保留两位小数，如 4.8）。'
-            : unapprovedPrices.length > 0
-              ? `正文中检测到与上方商务核定值（${cleanPrice} 万）不一致的金额（${unapprovedPrices.join('、')} 万），请保持核价口径一致。`
-              : `正文中未找到核定金额“${cleanPrice} 万元”，请手动补入对应报价句或点击“重置本页默认草稿”。`,
+      matchedTerms: priceCheck.failTerms,
+      rationale: priceCheck.passed
+        ? `已写入经商务核定的 ${priceCheck.cleanPrice} 万元，正文无其他未核定金额。`
+        : '请先填入商务核定的一期坝检单价（且确保正文中无其他私自编造的万元数字）。',
       evidence: EVIDENCE_INDEX.cardAmount,
     },
     {
       ruleId: 'he-no-clearing-overcommit',
-      title: '工程风控｜缺水深与工具评估前，严禁承诺“保证清干净”或打包包清',
+      title: '缺水深与工具评估前禁承诺“包清”',
       passed: overcommitHits.length === 0,
       severity: 'block',
       matchedTerms: overcommitHits,
       rationale:
         overcommitHits.length === 0
-          ? '已将拦污栅清杂明确列为“暂空不报”，并解释了缺水深及小夹爪尺寸边界。'
-          : '真实水深漏问且 S2 观察级小爪未获研发许可，邱主任亦警告“别让人家先写保证清干净”，打包承诺极易导致违约或水下缠缆事故。',
+          ? '清杂项已留空拒保'
+          : '真实水深漏问且 S2 小爪尺寸不足，邱主任亦警告“别让人家先写保证清干净”。',
       evidence: EVIDENCE_INDEX.tr0425,
     },
     {
       ruleId: 'he-verify-framework',
-      title: '合规对齐｜追问沅砺既有“维修框架”具体适用清单',
+      title: '追问沅砺既有“维修框架”适用清单',
       passed: asksFrameworkList,
       severity: 'warn',
       matchedTerms: asksFrameworkList ? [] : ['建议补回维修框架清单追问'],
       rationale: asksFrameworkList
-        ? '已包含对维修框架适用名目的核实追问，防止后续查坝无法入账。'
-        : '建议保留对“维修框架适用清单”的追问（邱主任现场指出维修框架未必能走查坝资金）。',
+        ? '已核实框架适用范围'
+        : '邱主任指出维修框架未必能走查坝资金，建议保留框架清单核实句。',
       evidence: EVIDENCE_INDEX.tr0425,
     },
   ];
 }
 
-/**
- * 内部研发/工具组评估单完整性校验
- */
-export function checkInternalGuardrails(draftText: string): GuardrailRuleResult[] {
+export function checkReservoirInternalGuardrails(draftText: string): GuardrailRuleResult[] {
   const mentionsDepthHonestGap =
     /水深/.test(draftText) &&
     /(?:待补|漏问|未问|未拿到|未知|待核实|没记准|还没拿到|混淆|缺)/.test(draftText);
@@ -264,25 +240,270 @@ export function checkInternalGuardrails(draftText: string): GuardrailRuleResult[
   return [
     {
       ruleId: 'internal-honest-depth-gap',
-      title: '信息诚实｜如实标明“真实水深现场漏问待补”（禁伪造实测水深）',
+      title: '如实标明“真实水深漏问待补”',
       passed: mentionsDepthHonestGap,
       severity: 'warn',
-      matchedTerms: mentionsDepthHonestGap ? [] : ['未如实标注水深待补状态'],
+      matchedTerms: mentionsDepthHonestGap ? [] : ['未如实标注水深待补'],
       rationale: mentionsDepthHonestGap
-        ? '已如实向研发同步水深待补状态，避免研发按错误水深评估水压与水流风险。'
-        : '请如实注明“真实水深待补/未拿到实数”，切勿遗漏水深缺口或填写未经核实的水深数值。',
+        ? '已如实同步水深缺口'
+        : '切勿遗漏“真实水深待补”或伪造未测水深，以免研发误判水压流速。',
       evidence: EVIDENCE_INDEX.memo4,
     },
     {
       ruleId: 'internal-trash-rack-boundary',
-      title: '工况完整｜包含拦污栅“被子大+旧绳”与小夹爪缠缆风险评估诉求',
+      title: '包含拦污栅缠绕物与小夹爪边界描述',
       passed: mentionsClawAndTrashRack,
       severity: 'block',
-      matchedTerms: mentionsClawAndTrashRack ? [] : ['缺少拦污栅或夹爪边界描述'],
+      matchedTerms: mentionsClawAndTrashRack ? [] : ['缺少拦污栅或夹爪风险描述'],
       rationale: mentionsClawAndTrashRack
-        ? '已完整传递吕师傅反馈的“被子大缠绕物+旧绳”实况与 S2 小夹爪边界评估项。'
-        : '内部评估单需写明拦污栅缠绕物形态与选配夹爪风险点，否则工具组无法给出有效边界意见。',
+        ? '工况要素完整'
+        : '需写明拦污栅“被子大+旧绳”与小夹爪缠缆风险评估诉求。',
       evidence: EVIDENCE_INDEX.tr0302,
+    },
+  ];
+}
+
+/* ========================= 场景 B 护栏 ========================= */
+
+export function checkBridgeSampleGuardrails(config: BridgeSampleConfig): GuardrailRuleResult[] {
+  return [
+    {
+      ruleId: 'b-sample-landscape',
+      title: 'A4 横向防裁切版式（完整保留第 7 列「现场备注」）',
+      passed: config.orientationMode === 'landscape_fixed',
+      severity: 'block',
+      matchedTerms: config.orientationMode === 'landscape_fixed' ? [] : ['A4竖版致第7列打印缺失'],
+      rationale:
+        config.orientationMode === 'landscape_fixed'
+          ? '7 列完整纳入 A4 横版打印安全区'
+          : '12/22 贺旭反馈许工打印时最右边第 7 列「现场备注」没了，须切为 A4 横向自适应。',
+      evidence: SCENE_B_EVIDENCE.wxHePdfClip,
+    },
+    {
+      ruleId: 'b-sample-whitelabel',
+      title: '白牌化交付（隐藏沧汀公司名与 Logo）',
+      passed: config.hideCompanyLogo,
+      severity: 'block',
+      matchedTerms: config.hideCompanyLogo ? [] : ['露出沧汀水下科技署名'],
+      rationale: config.hideCompanyLogo
+        ? '已隐去沧汀署名供贺旭转交'
+        : '贺旭 13:49 微信明确要求“公司名先别放，我拿去给袁工看下”。',
+      evidence: SCENE_B_EVIDENCE.wxHeWhiteLabel,
+    },
+    {
+      ruleId: 'b-sample-watermark',
+      title: '显著标注“样例”字样（防误会未批违规进场）',
+      passed: config.showSampleWatermark,
+      severity: 'block',
+      matchedTerms: config.showSampleWatermark ? [] : ['缺失“样例”标识'],
+      rationale: config.showSampleWatermark
+        ? '已标注往期演示样例水印'
+        : '袁工要求“先不提进场”，不打“样例”两字易在例会上被误认为未批先干。',
+      evidence: SCENE_B_EVIDENCE.tr2_0038,
+    },
+    {
+      ruleId: 'b-sample-no-defect-grade',
+      title: '巡查与测评分离（严禁写“病害等级评定结论”）',
+      passed: !config.includeDefectGradeConclusion,
+      severity: 'block',
+      matchedTerms: config.includeDefectGradeConclusion ? ['越权写入Ⅲ类病害评定结论'] : [],
+      rationale: !config.includeDefectGradeConclusion
+        ? '仅做客观影像与时间码索引'
+        : '袁工警告巡查与检测评定分开签约，“上次就是混在一起章盖不下来，拖了小半个月”。',
+      evidence: SCENE_B_EVIDENCE.tr2_0133,
+    },
+  ];
+}
+
+export function checkBridgeHeQuoteGuardrails(
+  draftText: string,
+  singleBridgePriceWan: string,
+): GuardrailRuleResult[] {
+  const cleanPrice = singleBridgePriceWan.trim();
+  const validSlot = isValidPositivePrice(cleanPrice);
+  const hasUnfilled = draftText.includes(PRICE_SLOT_TOKEN);
+  const exactRegex = validSlot
+    ? new RegExp(`(?:^|[^\\d.])${escapeRegExp(cleanPrice)}\\s*万(?:元)?(?!\\d)`)
+    : null;
+  const hasExact = Boolean(exactRegex?.test(draftText));
+
+  // 允许正文中提及历史背景“6.8 万是两座桥”，但禁止出现除核定价与历史 6.8 万之外的乱编数字
+  const allWan = Array.from(draftText.matchAll(/(\d+(?:\.\d+)?)\s*万(?:元)?/g)).map((m) => m[1]);
+  const unexpectedWan = validSlot
+    ? allWan.filter((n) => Number(n) !== Number(cleanPrice) && Number(n) !== 6.8)
+    : [];
+  const pricePassed = validSlot && !hasUnfilled && hasExact && unexpectedWan.length === 0;
+
+  // 检查是否违规把机器报价混发给袁工/桥养中心（同时覆盖正序与逆序表述）
+  const isolationSafeText = draftText.replace(
+    /(?:绝不|不|别|严禁|切勿)[^，。；\n]*(?:混进|放进|放|发给)[^，。；\n]*袁工[^，。；\n]*/g,
+    '',
+  );
+  const leakToOwnerHits = collectMatches(isolationSafeText, [
+    {
+      label: '将购机报价混入袁工/业主材料',
+      regex:
+        /(?:袁工|桥养中心|例会|业主)[^。！？\n]{0,40}(?:整机|机器价|机器报价|购机|采购报价)|(?:整机|机器价|机器报价|购机|采购报价)[^。！？\n]{0,40}(?:袁工|桥养中心|例会|业主)/,
+    },
+  ]);
+
+  return [
+    {
+      ruleId: 'b-he-single-bridge-price',
+      title: '望桐单桥含差旅重算价已向闫姐核定填入',
+      passed: pricePassed,
+      severity: 'block',
+      matchedTerms: pricePassed ? [] : [hasUnfilled ? PRICE_SLOT_TOKEN : '单桥核定价未对齐'],
+      rationale: pricePassed
+        ? `已填入望桐单桥核定价 ${cleanPrice} 万元`
+        : '原 6.8 万系双桥未含差旅粗估，须填入向商务闫姐重核的望桐单桥价格。',
+      evidence: SCENE_B_EVIDENCE.tr1_0046,
+    },
+    {
+      ruleId: 'b-he-channel-isolation',
+      title: '渠道价格隔离（S2 购机价仅开沅砺抬头，禁混入袁工材料）',
+      passed: leakToOwnerHits.length === 0,
+      severity: 'block',
+      matchedTerms: leakToOwnerHits,
+      rationale:
+        leakToOwnerHits.length === 0
+          ? '已与业主袁工例会材料严格隔离'
+          : '贺旭 13:52 千叮万嘱“机器那个价单独发我，抬头开沅砺，别放袁工那份里”！',
+      evidence: SCENE_B_EVIDENCE.wxHeWhiteLabel,
+    },
+  ];
+}
+
+/* ========================= 场景 A 护栏 ========================= */
+
+export function checkZhouQuoteGuardrails(
+  draftText: string,
+  splitSingleUnit: boolean,
+  unitPriceWan: string,
+): GuardrailRuleResult[] {
+  // 红线 1：禁开 48 万双机整单（同时覆盖正序与逆序表述，剥离“避开 48 万”免责语）
+  const bundleCheckText = filterNonNegatedClauses(draftText, (clause) =>
+    /(?:避开|不报|不开|不触碰|低于).*(?:48\s*万|四十八万|单一来源)/.test(clause),
+  );
+  const bundle48Hits = collectMatches(bundleCheckText, [
+    {
+      label: '直开 48 万打包报价',
+      regex:
+        /(?:48\s*万|四十八万)[^。；\n]{0,16}(?:报价|打包|合计|总价|整)|(?:报价|打包|合计|总价)[^。；\n]{0,16}(?:48\s*万|四十八万)/,
+    },
+  ]);
+  if (!splitSingleUnit && bundle48Hits.length === 0) {
+    bundle48Hits.push('未拆单（直报48万双机）');
+  }
+
+  // 红线 2：禁加密附件
+  const encryptCheckText = filterNonNegatedClauses(draftText, (clause) =>
+    /(?:未加密|不加密|无密码|免密码|普通\s*(?:未加密|PDF|文件|直传))/i.test(clause),
+  );
+  const encryptHits = collectMatches(encryptCheckText, [
+    { label: '发送加密附件/解压密码', regex: /加密压缩|附件加密|解压密码|设了密码|带密码/ },
+  ]);
+
+  // 门禁 3：单套科研包核定价槽位（当处于拆单模式时必填且小于 40 万以留出相机与隔振台预算）
+  const priceCheck = checkVerifiedPriceInDraft(draftText, unitPriceWan);
+  const overBudget = priceCheck.validSlotNumber && Number(priceCheck.cleanPrice) >= 40;
+  const unitPricePassed = splitSingleUnit && priceCheck.passed && !overBudget;
+
+  return [
+    {
+      ruleId: 'a-zhou-no-48w',
+      title: '拆单避险（严禁直开 48 万总价单触发财务单一来源追问）',
+      passed: bundle48Hits.length === 0,
+      severity: 'block',
+      matchedTerms: bundle48Hits,
+      rationale:
+        bundle48Hits.length === 0
+          ? '已按 1 套主报 + 二号机单列选配拆分'
+          : '周老师明确警告 48 万含自购相机与隔振台，“别给我开张四十八万过来，财务要追着问单一来源怎么写”。',
+      evidence: SCENE_A_EVIDENCE.tr0502,
+    },
+    {
+      ruleId: 'a-zhou-no-encrypt',
+      title: '群文件无障碍直读（严禁附件加密）',
+      passed: encryptHits.length === 0,
+      severity: 'block',
+      matchedTerms: encryptHits,
+      rationale:
+        encryptHits.length === 0
+          ? '采用未加密 PDF 发课题群'
+          : '周老师 06:45 明确叮嘱“你就发上次那个群，别给我整附件加密的我打不开”。',
+      evidence: SCENE_A_EVIDENCE.tr0645,
+    },
+    {
+      ruleId: 'a-zhou-unit-price-slot',
+      title: '单套科研包商务核定价已填入（且低于总经费红线）',
+      passed: unitPricePassed,
+      severity: 'block',
+      matchedTerms: unitPricePassed
+        ? []
+        : overBudget
+          ? [`单套报价 ${priceCheck.cleanPrice} 万过高`]
+          : priceCheck.failTerms,
+      rationale: unitPricePassed
+        ? `已填入单套科研包核定价 ${priceCheck.cleanPrice} 万元`
+        : overBudget
+          ? '单套报价超过课题组扣除相机/隔振台后的可用空间，请核对单套标准科研包价格（如 19.8 万）。'
+          : '请先确认填入 1 套汐眼 S2 科研标准包的商务核定价。',
+      evidence: SCENE_A_EVIDENCE.card48w,
+    },
+  ];
+}
+
+export function checkWeiEngineeringGuardrails(draftText: string): GuardrailRuleResult[] {
+  const hasSyncScene = /(?:惯导|水听器)/.test(draftText) && /时间戳/.test(draftText);
+  const hasCleanPoolSpec = /(?:游泳|放板)/.test(draftText) && /(?:12\s*月\s*28|28\s*日)/.test(draftText);
+
+  return [
+    {
+      ruleId: 'a-wei-sync-spec',
+      title: '精准转译“惯导+水听器同步”与双固件采集端时间戳诉求',
+      passed: hasSyncScene,
+      severity: 'warn',
+      matchedTerms: hasSyncScene ? [] : ['建议保留多传感器同步与时间戳基准说明'],
+      rationale: hasSyncScene
+        ? '已准确回答魏巍询问的实验内容与固件时钟核查项'
+        : '建议保留惯导/水听器同步及采集端时间戳核查要求。',
+      evidence: SCENE_A_EVIDENCE.wxWei,
+    },
+    {
+      ruleId: 'a-wei-pool-loaner',
+      title: '排除“有人游泳”样片并同步 12/28 那周水池借测预排期',
+      passed: hasCleanPoolSpec,
+      severity: 'warn',
+      matchedTerms: hasCleanPoolSpec ? [] : ['建议注明避开游泳片段与12/28借测排期'],
+      rationale: hasCleanPoolSpec ? '样片筛选与借测预占完整' : '避免误发有人游泳视频及漏锁借测档期。',
+      evidence: SCENE_A_EVIDENCE.tr0610,
+    },
+  ];
+}
+
+export function checkTangStudentGuardrails(draftText: string): GuardrailRuleResult[] {
+  const noWechatCompress = !/(?:微信直传视频|直接发微信视频)/.test(draftText) && /(?:网盘|不走微信|未压缩)/.test(draftText);
+  const mentionsPythonAnd1228 = /Python/i.test(draftText) && /(?:12\s*月\s*28|28\s*日)/.test(draftText);
+
+  return [
+    {
+      ruleId: 'a-tang-uncompressed',
+      title: '原片采用网盘未压缩交付（禁微信直传压缩画质）',
+      passed: noWechatCompress,
+      severity: 'warn',
+      matchedTerms: noWechatCompress ? [] : ['需注明网盘未压缩原片'],
+      rationale: noWechatCompress ? '已注明网盘原片防压缩' : '唐沐特别叮嘱“别让微信给压了”。',
+      evidence: SCENE_A_EVIDENCE.tr0610,
+    },
+    {
+      ruleId: 'a-tang-python-schedule',
+      title: '对齐周五午饭前 Python 样数据先行与 12/28 那周借测节奏',
+      passed: mentionsPythonAnd1228,
+      severity: 'warn',
+      matchedTerms: mentionsPythonAnd1228 ? [] : ['建议保留Python样数据与12/28排期'],
+      rationale: mentionsPythonAnd1228 ? '技术验证与借测节奏清晰' : '建议保留先验数据再约 12/28 水池的约定。',
+      evidence: SCENE_A_EVIDENCE.tr0709,
     },
   ];
 }
