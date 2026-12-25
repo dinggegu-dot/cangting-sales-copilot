@@ -96,10 +96,10 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
                   <tr>
                     <td className="px-3 py-2.5 font-semibold text-emerald-800">实际实现</td>
                     <td className="px-3 py-2.5">
-                      ① 材料包投递对话流、办结自动折叠回执、跨三案本地意图问答引擎及可选 BYOK 真实大模型对话/改写；<br />
-                      ② 《望桐桥 P07 巡查影像索引》7 列 A4 横竖版打印裁切修复与白牌交互预览；<br />
-                      ③ 覆盖三场案件全部核心对象的<strong>分句语义禁忌红线引擎</strong>（支持正向免责否定句剥离防误判）与<strong>商务核价必填槽词边界校验</strong>；<br />
-                      ④ 桌面右侧伴随档案窗与移动端半屏 Bottom Sheet 原文精准锚点高亮。
+                      ① <strong>极简对话流 + 动态焦点画布（Artifact Canvas）</strong>：同一时刻仅聚焦单件交付物，兼顾桌面分栏与手机原生半屏 Sheet；<br />
+                      ② <strong>活的状态变更引擎（Live Mutation）</strong>：往聊天框喂入最新突发微信或输入“提醒我周四…”，实时改写双泳道排班周历、消除水深风险标并更新报价单；<br />
+                      ③ <strong>真交付物导出</strong>：《望桐桥 P07》7 列 `@media print` 真实 A4 横版白牌 PDF 打印导出 + 湾屿理工 25fps 时间戳 CSV 样数据下载与 Python 脚本；<br />
+                      ④ <strong>录音打点进度条与原生多音色语音试听</strong> + 覆盖三案的<strong>分句语义禁忌红线引擎与商务核价门禁</strong> + 可选 BYOK 实时大模型接口。
                     </td>
                   </tr>
                   <tr>

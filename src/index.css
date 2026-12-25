@@ -5,7 +5,30 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
+
+  body {
+    background-color: #fafafa;
+    color: #18181b;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+}
+
+/* 细腻克制的滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 113, 122, 0.55);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -23,15 +46,41 @@
 
 @keyframes evidence-flash {
   0% {
-    background-color: rgba(14, 165, 233, 0.22);
-    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.35);
+    background-color: rgba(24, 24, 27, 0.09);
+    box-shadow: 0 0 0 2px rgba(24, 24, 27, 0.25);
   }
   100% {
-    background-color: rgba(240, 249, 255, 0.9);
-    box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.45);
+    background-color: rgba(244, 244, 245, 0.9);
+    box-shadow: 0 0 0 1.5px rgba(24, 24, 27, 0.45);
   }
 }
 
 .evidence-highlight {
-  animation: evidence-flash 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: evidence-flash 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 真实 A4 横向 PDF 打印专用画布：隐藏全部应用外壳，仅输出一页干净无杂质的 7 列工程巡查表 */
+#print-only-bridge-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  #app-screen-shell {
+    display: none !important;
+  }
+
+  #print-only-bridge-sheet {
+    display: block !important;
+    width: 100% !important;
+  }
 }
