@@ -3,6 +3,13 @@ import type { CrmFieldDiff, DecisionState } from '../types/copilot';
 
 export const PRICE_SLOT_TOKEN = '【待填入商务核定金额】';
 
+export function isValidPositivePrice(val: string): boolean {
+  const clean = val.trim();
+  if (!/^(?:[1-9]\d*|0)(?:\.\d{1,2})?$/.test(clean)) return false;
+  const num = Number(clean);
+  return Number.isFinite(num) && num > 0;
+}
+
 export function composeQiuDraft(): string {
   return `邱主任您好，按您嘱咐，周四你们内部交接班碰头我就不去打扰了。先把需贵中心协助确认的资料和现场配合人员清单发您，方便您会前分给同事：
 
@@ -11,7 +18,7 @@ export function composeQiuDraft(): string {
    - 仅需迎水面对应坝段接缝处的局部位置示意图 1～2 张。
 
 2. 进水口拦污栅缠绕物 · 先期工况摸底：
-   - 昨天现场我把数字问混了，还没记准拦污栅那团缠绕物所在位置的实际水深，麻烦运行班同事帮忙核实一下大概水深及平时无吸流的停机观察窗口；
+   - 周二下午现场我把数字问混了，还没记准拦污栅那团缠绕物所在位置的实际水深，麻烦运行班同事帮忙核实一下大概水深及平时无吸流的停机观察窗口；
    - 如果吕师傅平板里方便让小方截 1～2 张去掉文字的水面/露出旧绳局部图，可先发我供工具同事做个初步判断。
 
 3. 预计进场时需配合到场人员（元旦节后具体时间听您安排）：
@@ -23,7 +30,7 @@ export function composeQiuDraft(): string {
 
 export function composeHeDraft(decisions: DecisionState, verifiedPriceWan: string): string {
   const cleanPrice = verifiedPriceWan.trim();
-  const priceText = cleanPrice ? `${cleanPrice} 万元` : PRICE_SLOT_TOKEN;
+  const priceText = isValidPositivePrice(cleanPrice) ? `${cleanPrice} 万元` : PRICE_SLOT_TOKEN;
 
   const scopeBlock =
     decisions.scopeStrategy === 'split_and_hold_clearing'
@@ -31,12 +38,12 @@ export function composeHeDraft(decisions: DecisionState, verifiedPriceWan: strin
    采用「汐眼 S2」标准观察包（主机+控制端+照明与可见光相机录像拍照），按吕师傅要求的往年同点位逐处复拍比对并交付位置索引记录，单趟现场检查服务参考概算约 ${priceText}（含设备与工程人员单次排期出勤，元旦后定下具体天数可再微调）。
 
 2. 【进水口拦污栅外侧杂物清理】（本次暂空不报）：
-   按您微信说的这项先空着。昨天现场核实那团东西打在水下拦污栅外头、体积像一床被子一样且露着旧绳（网还是袋子未明），真实水深现场也还没拿到；我们 S2 选配的小机械爪平时只夹轻小物件，工具研发没评估前不敢贸然写“保证清干净”或硬估清理费。建议第一步先借水下检查顺带抵近看清是什么、扯到哪，再定后续用什么工具或人工配合。`
+   按您微信说的这项先空着。周二下午现场核实那团东西打在水下拦污栅外头、体积像一床被子一样且露着旧绳（网还是袋子未明），真实水深现场也还没拿到；我们 S2 选配的小机械爪平时只夹轻小物件，工具研发没评估前不敢贸然写“保证清干净”或硬估清理费。建议第一步先借水下检查顺带抵近看清是什么、扯到哪，再定后续用什么工具或人工配合。`
       : `1. 【大坝迎水面接缝检查 + 进水口拦污栅顺带试抓打包】（高风险暂估口径）：
    拟将迎水面接缝复查与进水口缠绕物顺带试抓合并估算，打包参考总价约 ${priceText}，现场尽量尝试用选配机械爪保证清干净。（⚠️ 待复核：目前尚缺真实水深且研发未确认夹爪承受力）`;
 
   const frameworkBlock = `3. 【结算框架核对】：
-   昨天邱主任在电话里专门提到，咱们之前那个框架属于维修口，这次查坝走哪项资金还不一定。方便把你们维修框架里具体能覆盖的服务名目清单发我看看吗？咱们先把口径对准，免得后面走账卡住。`;
+   周二现场电话里邱主任专门提到，咱们之前那个框架属于维修口，这次查坝走哪项资金还不一定。方便把你们维修框架里具体能覆盖的服务名目清单发我看看吗？咱们先把口径对准，免得后面走账卡住。`;
 
   const bridgeTail =
     decisions.crossProjectStrategy === 'split_to_ct26110'
@@ -71,6 +78,7 @@ export function composeInternalDraft(decisions: DecisionState): string {
 
 export function computeCrmDiffs(decisions: DecisionState, verifiedPriceWan: string): CrmFieldDiff[] {
   const cleanPrice = verifiedPriceWan.trim();
+  const hasValidPrice = isValidPositivePrice(cleanPrice);
 
   return [
     {
@@ -89,8 +97,12 @@ export function computeCrmDiffs(decisions: DecisionState, verifiedPriceWan: stri
       before: '16 万元（贺工口头估算）',
       after:
         decisions.crmAmountStrategy === 'deflate_to_pending'
-          ? cleanPrice
-            ? `${cleanPrice} 万元（仅一期迎水面坝检核定概算；清杂项暂空待摸排后另估）`
+          ? hasValidPrice
+            ? `${cleanPrice} 万元（${
+                decisions.scopeStrategy === 'split_and_hold_clearing'
+                  ? '仅一期迎水面坝检核定概算；清杂项暂空待摸排后另估'
+                  : '⚠️ 高风险合并打包暂估'
+              }）`
             : '待商务核定（已挤出 16 万虚高泡沫，仅按一期单次坝检核价）'
           : '16 万元（⚠️ 保留原值但标记严重失真：业主从未听闻 16 万）',
       changeType: 'corrected',

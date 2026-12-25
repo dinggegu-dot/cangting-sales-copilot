@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Code2, KeyRound, X } from 'lucide-react';
 import { DEFAULT_LLM_PRESETS, type LlmConfig } from '../ai/llmClient';
 import { EXTRACTION_JSON_SCHEMA, EXTRACTION_SYSTEM_PROMPT } from '../ai/prompts';
@@ -13,15 +13,26 @@ interface ByokModalProps {
 export function ByokModal({ open, onClose, config, onSaveConfig }: ByokModalProps) {
   const [draftConfig, setDraftConfig] = useState<LlmConfig>(config);
   const [viewMode, setViewMode] = useState<'byok' | 'prompt'>('byok');
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setDraftConfig(config);
+    const prevFocus = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeBtnRef.current?.focus();
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      prevFocus?.focus?.();
+    };
+  }, [open, config, onClose]);
 
   if (!open) return null;
 
@@ -47,6 +58,7 @@ export function ByokModal({ open, onClose, config, onSaveConfig }: ByokModalProp
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="关闭弹窗"

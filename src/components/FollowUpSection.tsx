@@ -18,7 +18,6 @@ import {
   Wrench,
 } from 'lucide-react';
 import { QIU_LANDMINE_PRESETS, SCENE_META } from '../data/sceneC';
-import { PRICE_SLOT_TOKEN } from '../engine/draftComposer';
 import type {
   CrmFieldDiff,
   DecisionState,
@@ -27,6 +26,8 @@ import type {
   OutputTabKey,
   ScopeStrategy,
 } from '../types/copilot';
+
+type DraftTabKey = Exclude<OutputTabKey, 'crm'>;
 
 interface FollowUpSectionProps {
   activeTab: OutputTabKey;
@@ -52,9 +53,9 @@ interface FollowUpSectionProps {
   onToggleReady: (tab: OutputTabKey, copyText?: string) => void;
   onSelectEvidence: (ev: EvidenceRef) => void;
   hasApiKey: boolean;
-  isAiRewriting: boolean;
-  aiRewriteError: string | null;
-  onRunAiRewrite: (tab: Exclude<OutputTabKey, 'crm'>, instruction: string) => Promise<void>;
+  rewritingTab: DraftTabKey | null;
+  aiRewriteErrors: Record<DraftTabKey, string | null>;
+  onRunAiRewrite: (tab: DraftTabKey, instruction: string) => Promise<void>;
   onOpenByokModal: () => void;
 }
 
@@ -82,19 +83,42 @@ export function FollowUpSection({
   onToggleReady,
   onSelectEvidence,
   hasApiKey,
-  isAiRewriting,
-  aiRewriteError,
+  rewritingTab,
+  aiRewriteErrors,
   onRunAiRewrite,
   onOpenByokModal,
 }: FollowUpSectionProps) {
-  const [rewritePrompt, setRewritePrompt] = useState('');
+  const [rewritePrompts, setRewritePrompts] = useState<Record<DraftTabKey, string>>({
+    qiu: '',
+    he: '',
+    internal: '',
+  });
 
   const hasBlock = (rules: GuardrailRuleResult[]) =>
     rules.some((r) => !r.passed && r.severity === 'block');
+  const hasWarn = (rules: GuardrailRuleResult[]) =>
+    rules.some((r) => !r.passed && r.severity === 'warn');
 
   const qiuBlocked = hasBlock(qiuGuardrails);
   const heBlocked = hasBlock(heGuardrails);
+  const heWarn = hasWarn(heGuardrails);
   const internalBlocked = hasBlock(internalGuardrails);
+  const internalWarn = hasWarn(internalGuardrails);
+
+  const hePriceRule = heGuardrails.find((r) => r.ruleId === 'he-price-slot');
+  const heOvercommitRule = heGuardrails.find((r) => r.ruleId === 'he-no-clearing-overcommit');
+
+  const getHeStatusHint = (): string => {
+    if (hePriceRule && !hePriceRule.passed) {
+      return !verifiedPriceWan.trim() ? '待填核价槽' : '核价口径未对齐';
+    }
+    if (heOvercommitRule && !heOvercommitRule.passed) {
+      return '越界风控锁止';
+    }
+    if (readyMap.he) return '已核发就绪';
+    if (heWarn) return '通过（含提示）';
+    return '核价与风控通过';
+  };
 
   const tabConfigs: Array<{
     key: OutputTabKey;
@@ -102,6 +126,7 @@ export function FollowUpSection({
     deadline: string;
     icon: typeof Building2;
     blocked: boolean;
+    warned: boolean;
     ready: boolean;
     statusHint: string;
   }> = [
@@ -111,6 +136,7 @@ export function FollowUpSection({
       deadline: '周三下午前',
       icon: Building2,
       blocked: qiuBlocked,
+      warned: false,
       ready: readyMap.qiu && !qiuBlocked,
       statusHint: qiuBlocked ? '触发红线锁止' : readyMap.qiu ? '已核发就绪' : '3 项红线通过',
     },
@@ -120,14 +146,9 @@ export function FollowUpSection({
       deadline: '周五 12:00 前',
       icon: Users,
       blocked: heBlocked,
+      warned: !heBlocked && heWarn,
       ready: readyMap.he && !heBlocked,
-      statusHint: heBlocked
-        ? !verifiedPriceWan.trim() || heDraft.includes(PRICE_SLOT_TOKEN)
-          ? '待填核价槽'
-          : '越界风控锁止'
-        : readyMap.he
-          ? '已核发就绪'
-          : '核价与风控通过',
+      statusHint: getHeStatusHint(),
     },
     {
       key: 'internal',
@@ -135,8 +156,15 @@ export function FollowUpSection({
       deadline: '今日发起评估',
       icon: Wrench,
       blocked: internalBlocked,
+      warned: !internalBlocked && internalWarn,
       ready: readyMap.internal && !internalBlocked,
-      statusHint: internalBlocked ? '缺关键工况描述' : readyMap.internal ? '已核发就绪' : '评估要素完整',
+      statusHint: internalBlocked
+        ? '缺关键工况描述'
+        : readyMap.internal
+          ? '已核发就绪'
+          : internalWarn
+            ? '通过（含提示）'
+            : '评估要素完整',
     },
     {
       key: 'crm',
@@ -144,6 +172,7 @@ export function FollowUpSection({
       deadline: '系统状态更新',
       icon: Database,
       blocked: false,
+      warned: false,
       ready: readyMap.crm,
       statusHint: readyMap.crm ? '已同步系统' : `修正 ${crmDiffs.length} 项字段`,
     },
@@ -159,10 +188,25 @@ export function FollowUpSection({
           : [];
 
   const currentBlocked =
-    activeTab === 'qiu' ? qiuBlocked : activeTab === 'he' ? heBlocked : activeTab === 'internal' ? internalBlocked : false;
+    activeTab === 'qiu'
+      ? qiuBlocked
+      : activeTab === 'he'
+        ? heBlocked
+        : activeTab === 'internal'
+          ? internalBlocked
+          : false;
+
+  const currentWarned =
+    activeTab === 'he' ? heWarn : activeTab === 'internal' ? internalWarn : false;
 
   const currentDraft =
-    activeTab === 'qiu' ? qiuDraft : activeTab === 'he' ? heDraft : activeTab === 'internal' ? internalDraft : '';
+    activeTab === 'qiu'
+      ? qiuDraft
+      : activeTab === 'he'
+        ? heDraft
+        : activeTab === 'internal'
+          ? internalDraft
+          : '';
 
   const handleDraftEdit = (val: string) => {
     if (activeTab === 'qiu') onChangeQiuDraft(val);
@@ -182,6 +226,8 @@ export function FollowUpSection({
     readyMap.internal && !internalBlocked,
     readyMap.crm,
   ].filter(Boolean).length;
+
+  const isSplitScope = decisions.scopeStrategy === 'split_and_hold_clearing';
 
   return (
     <section
@@ -218,9 +264,11 @@ export function FollowUpSection({
           return (
             <button
               key={tab.key}
+              id={`followup-tab-${tab.key}`}
               type="button"
               role="tab"
               aria-selected={isActive}
+              aria-controls={`followup-panel-${tab.key}`}
               onClick={() => onSelectTab(tab.key)}
               className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
                 isActive
@@ -241,13 +289,17 @@ export function FollowUpSection({
                     ? 'bg-emerald-100 text-emerald-800'
                     : tab.blocked
                       ? 'bg-rose-100 text-rose-800'
-                      : 'bg-sky-100 text-sky-800'
+                      : tab.warned
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-sky-100 text-sky-800'
                 }`}
               >
                 {tab.ready ? (
                   <Check className="h-2.5 w-2.5" />
                 ) : tab.blocked ? (
                   <Lock className="h-2.5 w-2.5" />
+                ) : tab.warned ? (
+                  <AlertTriangle className="h-2.5 w-2.5" />
                 ) : (
                   <CheckCircle2 className="h-2.5 w-2.5" />
                 )}
@@ -260,14 +312,19 @@ export function FollowUpSection({
 
       {/* 非 CRM 页：实时红线检测面板 + 专项门禁控件 + 草稿编辑框 */}
       {activeTab !== 'crm' ? (
-        <div className="mt-4 space-y-3.5">
-          {/* 邱主任专属：一键试测踩雷胶囊栏 */}
+        <div
+          id={`followup-panel-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`followup-tab-${activeTab}`}
+          className="mt-4 space-y-3.5"
+        >
+          {/* 邱主任专属：可切换（按下去注入，再按撤回）的试测踩雷胶囊栏 */}
           {activeTab === 'qiu' && (
             <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-950">
                   <Flame className="h-3.5 w-3.5 text-amber-600" />
-                  体验实时红线拦截（点一下往草稿注入违规句，或直接在文本框打字测试）：
+                  体验实时红线拦截（点击注入踩雷句，再点一次即可移除，也可直接在下方文本框打字测试）：
                 </span>
                 <button
                   type="button"
@@ -279,35 +336,60 @@ export function FollowUpSection({
                 </button>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {QIU_LANDMINE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    title={preset.description}
-                    onClick={() => {
-                      if (!qiuDraft.includes(preset.injectedText.trim())) {
-                        onChangeQiuDraft(`${qiuDraft}${preset.injectedText}`);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-900 shadow-sm transition-colors hover:border-rose-400 hover:bg-rose-50 hover:text-rose-800"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+                {QIU_LANDMINE_PRESETS.map((preset) => {
+                  const trimmed = preset.injectedText.trim();
+                  const isInjected = qiuDraft.includes(trimmed);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-pressed={isInjected}
+                      title={preset.description}
+                      onClick={() => {
+                        if (isInjected) {
+                          const removed = qiuDraft
+                            .replace(preset.injectedText, '')
+                            .replace(trimmed, '')
+                            .trimEnd();
+                          onChangeQiuDraft(removed);
+                        } else {
+                          onChangeQiuDraft(`${qiuDraft.trimEnd()}${preset.injectedText}`);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium shadow-sm transition-colors ${
+                        isInjected
+                          ? 'border-rose-400 bg-rose-600 text-white hover:bg-rose-700'
+                          : 'border-amber-300 bg-white text-amber-900 hover:border-rose-400 hover:bg-rose-50 hover:text-rose-800'
+                      }`}
+                    >
+                      {isInjected
+                        ? `✓ 已注入：${preset.label.replace(/^\+\s*试填踩雷：/, '')}（再点移除）`
+                        : preset.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* 贺旭专属：商务核价必填槽门禁（人机职责边界核心交互） */}
+          {/* 贺旭专属：商务核价必填槽门禁（人机职责边界核心交互，随 Step 2 策略联动文案） */}
           {activeTab === 'he' && (
-            <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3.5">
+            <div
+              className={`rounded-xl border p-3.5 ${
+                isSplitScope
+                  ? 'border-sky-200 bg-sky-50/50'
+                  : 'border-amber-300 bg-amber-50/60'
+              }`}
+            >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-xs font-semibold text-sky-950">
+                  <h3 className="text-xs font-semibold text-slate-900">
                     商务核价必填槽（AI 严守边界，不替销售编造具体报价金额）
                   </h3>
-                  <p className="mt-0.5 text-[11px] text-sky-900/80">
-                    AI 已拆清“一期坝检可报 / 二期清杂留空”，请填入向商务核定的一期单趟坝检价格以解锁发送：
+                  <p className="mt-0.5 text-[11px] text-slate-600">
+                    {isSplitScope
+                      ? '当前已按“一期坝检可报 / 二期清杂留空”拆清边界，请填入经商务核定的一期单趟坝检价格以解锁发送：'
+                      : '⚠️ 当前 Step 2 处于“合并打包试抓”高风险口径，即使填入暂估总价，下方清杂工程风控仍会锁止发送：'}
                   </p>
                 </div>
                 {verifiedPriceWan && (
@@ -323,27 +405,31 @@ export function FollowUpSection({
 
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs shadow-sm focus-within:border-sky-500 focus-within:ring-1 focus-within:ring-sky-500">
-                  <span className="text-slate-500">一期坝检核定概算：</span>
+                  <span className="text-slate-500">
+                    {isSplitScope ? '一期坝检核定概算：' : '合并打包暂估总价：'}
+                  </span>
                   <input
                     type="text"
                     inputMode="decimal"
                     value={verifiedPriceWan}
                     onChange={(e) => onChangeVerifiedPrice(e.target.value)}
                     placeholder="如 4.8"
-                    aria-label="商务核定坝检金额（万元）"
+                    aria-label="商务核定金额（万元）"
                     className="w-16 font-mono text-xs font-semibold text-slate-900 outline-none placeholder:font-normal placeholder:text-slate-400"
                   />
                   <span className="font-medium text-slate-700">万元</span>
                 </label>
 
-                <button
-                  type="button"
-                  onClick={() => onChangeVerifiedPrice('4.8')}
-                  className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-xs font-medium text-sky-800 shadow-sm transition-colors hover:bg-sky-100"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-sky-600" />
-                  模拟向商务闫姐核价填入：4.8 万元（单次坝检含差旅）
-                </button>
+                {isSplitScope && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeVerifiedPrice('4.8')}
+                    className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-xs font-medium text-sky-800 shadow-sm transition-colors hover:bg-sky-100"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-sky-600" />
+                    模拟向商务闫姐核价填入：4.8 万元（单次坝检含差旅）
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -356,90 +442,135 @@ export function FollowUpSection({
               </span>
               <span
                 className={`text-[11px] font-semibold ${
-                  currentBlocked ? 'text-rose-700' : 'text-emerald-700'
+                  currentBlocked
+                    ? 'text-rose-700'
+                    : currentWarned
+                      ? 'text-amber-700'
+                      : 'text-emerald-700'
                 }`}
               >
-                {currentBlocked ? '⛔ 存在阻断项，发送已锁止' : '✅ 全部硬性红线已通过'}
+                {currentBlocked
+                  ? '⛔ 存在阻断项，发送已锁止'
+                  : currentWarned
+                    ? '⚠️ 硬红线通过（含 1 项完整性提示）'
+                    : '✅ 全部红线与职责校验已通过'}
               </span>
             </div>
 
-            {currentRules.map((rule) => (
-              <div
-                key={rule.ruleId}
-                className={`rounded-lg border p-2.5 text-xs transition-all ${
-                  rule.passed
-                    ? 'border-emerald-200/80 bg-white'
-                    : rule.severity === 'block'
-                      ? 'border-rose-300 bg-rose-50/90 shadow-sm'
-                      : 'border-amber-300 bg-amber-50/80'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 font-semibold">
-                    {rule.passed ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                    ) : rule.severity === 'block' ? (
-                      <AlertOctagon className="h-4 w-4 shrink-0 text-rose-600" />
-                    ) : (
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                    )}
-                    <span className={rule.passed ? 'text-slate-800' : 'text-rose-950'}>
-                      {rule.title}
-                    </span>
-                  </div>
+            {currentRules.map((rule) => {
+              const isBlockFail = !rule.passed && rule.severity === 'block';
 
-                  <button
-                    type="button"
-                    title={rule.evidence.quote}
-                    onClick={() => onSelectEvidence(rule.evidence)}
-                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:border-sky-300 hover:text-sky-700"
-                  >
-                    依据：{rule.evidence.label}
-                    <ArrowUpRight className="h-3 w-3" />
-                  </button>
-                </div>
-
-                {!rule.passed && rule.matchedTerms.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-rose-800">命中风险点：</span>
-                    {rule.matchedTerms.map((term) => (
-                      <span
-                        key={term}
-                        className="rounded bg-rose-200/70 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-rose-950"
-                      >
-                        {term}
-                      </span>
-                    ))}
-                    {rule.ruleId === 'he-no-clearing-overcommit' &&
-                      decisions.scopeStrategy === 'bundle_tentative' && (
-                        <button
-                          type="button"
-                          onClick={() => onQuickFixScope('split_and_hold_clearing')}
-                          className="ml-auto inline-flex items-center gap-1 rounded-md bg-rose-700 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-800"
-                        >
-                          一键切回「拆项留空」安全策略
-                        </button>
+              return (
+                <div
+                  key={rule.ruleId}
+                  className={`rounded-lg border p-2.5 text-xs transition-all ${
+                    rule.passed
+                      ? 'border-emerald-200/80 bg-white'
+                      : isBlockFail
+                        ? 'border-rose-300 bg-rose-50/90 shadow-sm'
+                        : 'border-amber-300 bg-amber-50/85'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      {rule.passed ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                      ) : isBlockFail ? (
+                        <AlertOctagon className="h-4 w-4 shrink-0 text-rose-600" />
+                      ) : (
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                       )}
+                      <span
+                        className={
+                          rule.passed
+                            ? 'text-slate-800'
+                            : isBlockFail
+                              ? 'text-rose-950'
+                              : 'text-amber-950'
+                        }
+                      >
+                        {rule.title}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      title={rule.evidence.quote}
+                      onClick={() => onSelectEvidence(rule.evidence)}
+                      className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:border-sky-300 hover:text-sky-700"
+                    >
+                      依据：{rule.evidence.label}
+                      <ArrowUpRight className="h-3 w-3" />
+                    </button>
                   </div>
-                )}
 
-                <p className={`mt-1 text-[11px] leading-relaxed ${rule.passed ? 'text-slate-500' : 'text-rose-900'}`}>
-                  {rule.rationale}
-                </p>
+                  {!rule.passed && rule.matchedTerms.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`text-[11px] font-medium ${
+                          isBlockFail ? 'text-rose-800' : 'text-amber-900'
+                        }`}
+                      >
+                        {isBlockFail ? '命中阻断项：' : '完整性提示：'}
+                      </span>
+                      {rule.matchedTerms.map((term) => (
+                        <span
+                          key={term}
+                          className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                            isBlockFail
+                              ? 'bg-rose-200/70 text-rose-950'
+                              : 'bg-amber-200/75 text-amber-950'
+                          }`}
+                        >
+                          {term}
+                        </span>
+                      ))}
+                      {rule.ruleId === 'he-no-clearing-overcommit' &&
+                        decisions.scopeStrategy === 'bundle_tentative' && (
+                          <button
+                            type="button"
+                            onClick={() => onQuickFixScope('split_and_hold_clearing')}
+                            className="ml-auto inline-flex items-center gap-1 rounded-md bg-rose-700 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-800"
+                          >
+                            一键切回「拆项留空」安全策略
+                          </button>
+                        )}
+                    </div>
+                  )}
 
-                {!rule.passed && (
-                  <p className="mt-1 rounded bg-white/80 px-2 py-1 text-[11px] text-slate-700 ring-1 ring-inset ring-rose-200/70">
-                    <strong>原文记录：</strong>“{rule.evidence.quote}”
+                  <p
+                    className={`mt-1 text-[11px] leading-relaxed ${
+                      rule.passed
+                        ? 'text-slate-500'
+                        : isBlockFail
+                          ? 'text-rose-900'
+                          : 'text-amber-900'
+                    }`}
+                  >
+                    {rule.rationale}
                   </p>
-                )}
-              </div>
-            ))}
+
+                  {!rule.passed && (
+                    <p
+                      className={`mt-1 rounded bg-white/85 px-2 py-1 text-[11px] text-slate-700 ring-1 ring-inset ${
+                        isBlockFail ? 'ring-rose-200/80' : 'ring-amber-200/80'
+                      }`}
+                    >
+                      <strong>原文记录：</strong>“{rule.evidence.quote}”
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
-          {/* 草稿编辑框 */}
+          {/* 草稿编辑框（按 activeTab 隔离实例，避免切 Tab 残留滚动位） */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label htmlFor="followup-draft-editor" className="text-xs font-semibold text-slate-800">
+              <label
+                htmlFor={`followup-draft-editor-${activeTab}`}
+                className="text-xs font-semibold text-slate-800"
+              >
                 可编辑发送草稿（任意改字均实时重跑上方红线检测）
               </label>
               <button
@@ -452,7 +583,8 @@ export function FollowUpSection({
               </button>
             </div>
             <textarea
-              id="followup-draft-editor"
+              key={activeTab}
+              id={`followup-draft-editor-${activeTab}`}
               rows={12}
               value={currentDraft}
               onChange={(e) => handleDraftEdit(e.target.value)}
@@ -464,29 +596,32 @@ export function FollowUpSection({
             />
           </div>
 
-          {/* 可选：BYOK 真实大模型语气微调栏 */}
+          {/* 可选：BYOK 真实大模型语气微调栏（按 Tab 独立保存输入与报错状态） */}
           <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
-                value={rewritePrompt}
-                onChange={(e) => setRewritePrompt(e.target.value)}
+                value={rewritePrompts[activeTab]}
+                onChange={(e) =>
+                  setRewritePrompts((prev) => ({ ...prev, [activeTab]: e.target.value }))
+                }
                 placeholder="可选实时 AI 改写（如：语气更精炼些，控制在 180 字以内）"
                 className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-400"
               />
               {hasApiKey ? (
                 <button
                   type="button"
-                  disabled={isAiRewriting || !rewritePrompt.trim()}
+                  disabled={rewritingTab !== null || !rewritePrompts[activeTab].trim()}
                   onClick={() => {
-                    if (rewritePrompt.trim()) {
-                      void onRunAiRewrite(activeTab, rewritePrompt.trim());
+                    const instruction = rewritePrompts[activeTab].trim();
+                    if (instruction) {
+                      void onRunAiRewrite(activeTab, instruction);
                     }
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  {isAiRewriting ? '大模型改写中…' : '调用实时 AI 改写'}
+                  {rewritingTab === activeTab ? '大模型改写中…' : '调用实时 AI 改写'}
                 </button>
               ) : (
                 <button
@@ -499,8 +634,8 @@ export function FollowUpSection({
                 </button>
               )}
             </div>
-            {aiRewriteError && (
-              <p className="mt-1.5 text-[11px] text-rose-600">{aiRewriteError}</p>
+            {aiRewriteErrors[activeTab] && (
+              <p className="mt-1.5 text-[11px] text-rose-600">{aiRewriteErrors[activeTab]}</p>
             )}
           </div>
 
@@ -508,9 +643,9 @@ export function FollowUpSection({
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
             <span className="text-xs text-slate-500">
               {currentBlocked
-                ? '请先消除上方红色阻断项（或补齐商务核价槽），再复制发出。'
+                ? '请先消除上方红色阻断项（或对齐商务核价槽），再复制发出。'
                 : readyMap[activeTab]
-                  ? '内容已复制到剪贴板并标记就绪；如需继续修改可随时撤回标记。'
+                  ? '内容已标记就绪；如需继续修改可随时点击右侧撤回标记。'
                   : '校验通过，点击右侧按钮即可复制文本并标记本对象跟进就绪。'}
             </span>
 
@@ -521,7 +656,7 @@ export function FollowUpSection({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
               >
                 <Undo2 className="h-3.5 w-3.5" />
-                已复制就绪（点击可撤回修改）
+                已就绪（点击可撤回修改）
               </button>
             ) : (
               <button
@@ -551,7 +686,12 @@ export function FollowUpSection({
         </div>
       ) : (
         /* CRM 项目卡字段级 Diff 更新与跨项目工单分流页 */
-        <div className="mt-4 space-y-3.5">
+        <div
+          id="followup-panel-crm"
+          role="tabpanel"
+          aria-labelledby="followup-tab-crm"
+          className="mt-4 space-y-3.5"
+        >
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-600">
             对比 <strong className="text-slate-800">12 月 15 日原项目卡</strong> 与{' '}
             <strong className="text-sky-800">12 月 22 日拜访后纠偏版本</strong>（随上方拍板策略及商务核定金额实时更新）：

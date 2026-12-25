@@ -1,3 +1,4 @@
+import { isValidPositivePrice } from '../engine/draftComposer';
 import type { DecisionState, OutputTabKey } from '../types/copilot';
 
 export const EXTRACTION_SYSTEM_PROMPT = `你是「沧汀水下科技」的 ToB 销售战后复盘 AI 引擎。沧汀主营「汐眼 S2」带缆水下观察机器人（标准包含主机、控制端、照明和可见光相机；定制工具需由研发评估，工程排期由工程组统筹，服务及设备报价需经商务核定）。
@@ -65,9 +66,9 @@ export function buildDraftRewritePrompt(params: {
 硬性红线：
 1. 必须按销售当前拍板策略区分「大坝迎水面接缝定点比对检查」与「进水口拦污栅清杂」；
 2. 严禁自行编造未经核定的报价金额！${
-      params.verifiedPriceWan.trim()
-        ? `当前已由销售填入商务核定坝检参考价：${params.verifiedPriceWan.trim()} 万元，必须原样使用该数字，不得篡改。`
-        : '当前销售尚未填入商务核定金额，必须原样保留占位符【待填入商务核定金额】，严禁编造任何具体金额数字！'
+      isValidPositivePrice(params.verifiedPriceWan)
+        ? `当前已由销售填入商务核定金额：${params.verifiedPriceWan.trim()} 万元，必须原样保留“${params.verifiedPriceWan.trim()} 万元”，不得篡改数字。`
+        : '当前销售尚未填入有效商务核定金额，必须原样保留占位符【待填入商务核定金额】，严禁编造任何具体金额数字！'
     }
 3. 需追问沅砺与水库既有“维修框架”的具体适用清单（因邱主任现场指出查坝未必能走维修框架）。
 ${

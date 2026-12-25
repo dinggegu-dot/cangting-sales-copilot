@@ -88,7 +88,7 @@ export const TRANSCRIPT_META = {
     { raw: '发言人A', name: '邱主任', role: '业主 · 砚湖水库运行中心（决策把关）', tone: 'amber' as const },
     { raw: '发言人B', name: '林可', role: '我方 · 沧汀销售（现场拜访）', tone: 'sky' as const },
     { raw: '发言人C', name: '吕师傅', role: '业主 · 水库运行班（一线巡检执行）', tone: 'emerald' as const },
-    { raw: '发言人D', name: '贺旭', role: '代理 · 沅砺工程工程部（免提电话接入）', tone: 'violet' as const },
+    { raw: '发言人D', name: '贺旭', role: '代理 · 沅砺工程（工程部 · 免提接入）', tone: 'violet' as const },
   ],
 };
 
@@ -680,9 +680,11 @@ export const RECONCILIATION_INSIGHTS: ReconciliationInsight[] = [
     actionGuidance: '立即在系统挤出 16 万虚高预期，报价与沟通严格拆开“计划内坝检”与“待探查清杂”，同步向贺旭核实维修框架真实清单。',
     evidences: [
       EVIDENCE_INDEX.cardAmount,
+      EVIDENCE_INDEX.cardLog1209,
       EVIDENCE_INDEX.tr0143,
       EVIDENCE_INDEX.tr0242,
       EVIDENCE_INDEX.tr0425,
+      EVIDENCE_INDEX.tr0501,
       EVIDENCE_INDEX.memo6,
     ],
   },
@@ -715,6 +717,8 @@ export const RECONCILIATION_INSIGHTS: ReconciliationInsight[] = [
     evidences: [
       EVIDENCE_INDEX.tr0242,
       EVIDENCE_INDEX.tr0537,
+      EVIDENCE_INDEX.tr0620,
+      EVIDENCE_INDEX.memo3,
       EVIDENCE_INDEX.wxQiu1,
       EVIDENCE_INDEX.wxQiu2,
       EVIDENCE_INDEX.wxQiu4,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -17,13 +17,14 @@ import { DesignDrawer } from './components/DesignDrawer';
 import { FollowUpSection } from './components/FollowUpSection';
 import { ReconciliationSection } from './components/ReconciliationSection';
 import { SourceMaterialPane } from './components/SourceMaterialPane';
-import { PRODUCT_CONTEXT, SCENE_META } from './data/sceneC';
+import { EVIDENCE_INDEX, PRODUCT_CONTEXT, SCENE_META } from './data/sceneC';
 import {
   PRICE_SLOT_TOKEN,
   composeHeDraft,
   composeInternalDraft,
   composeQiuDraft,
   computeCrmDiffs,
+  isValidPositivePrice,
 } from './engine/draftComposer';
 import {
   checkHeGuardrails,
@@ -40,6 +41,8 @@ import type {
   SourceType,
 } from './types/copilot';
 
+type DraftTabKey = Exclude<OutputTabKey, 'crm'>;
+
 const INITIAL_DECISIONS: DecisionState = {
   scopeStrategy: 'split_and_hold_clearing',
   crmAmountStrategy: 'deflate_to_pending',
@@ -54,15 +57,26 @@ const INITIAL_READY_MAP: Record<OutputTabKey, boolean> = {
   crm: false,
 };
 
+const INITIAL_REWRITE_ERRORS: Record<DraftTabKey, string | null> = {
+  qiu: null,
+  he: null,
+  internal: null,
+};
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export default function App() {
   // 左侧材料区状态
   const [activeSource, setActiveSource] = useState<SourceType>('transcript');
   const [highlightedTargetId, setHighlightedTargetId] = useState<string | null>('tr-0143');
-  const [activeEvidence, setActiveEvidence] = useState<EvidenceRef | null>(null);
+  const [activeEvidence, setActiveEvidence] = useState<EvidenceRef | null>(EVIDENCE_INDEX.tr0143);
   const [showResolvedAsr, setShowResolvedAsr] = useState<boolean>(true);
 
-  // 窄屏视图切换（手机/平板单栏时不迷路）
+  // 窄屏视图切换与返回滚动位记忆
   const [mobilePane, setMobilePane] = useState<'workbench' | 'sources'>('workbench');
+  const savedWorkbenchScrollYRef = useRef<number>(0);
 
   // Step 2 拍板决策状态
   const [decisions, setDecisions] = useState<DecisionState>(INITIAL_DECISIONS);
@@ -82,6 +96,7 @@ export default function App() {
   const [byokModalOpen, setByokModalOpen] = useState(false);
   const [showQuickGuide, setShowQuickGuide] = useState(true);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   // 可选实时大模型 BYOK 状态
   const [llmConfig, setLlmConfig] = useState<LlmConfig>({
@@ -89,13 +104,19 @@ export default function App() {
     apiKey: '',
     model: 'deepseek-chat',
   });
-  const [isAiRewriting, setIsAiRewriting] = useState(false);
-  const [aiRewriteError, setAiRewriteError] = useState<string | null>(null);
+  const [rewritingTab, setRewritingTab] = useState<DraftTabKey | null>(null);
+  const [aiRewriteErrors, setAiRewriteErrors] =
+    useState<Record<DraftTabKey, string | null>>(INITIAL_REWRITE_ERRORS);
+  const rewriteAbortRef = useRef<AbortController | null>(null);
 
   const showToast = (msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToastMsg(msg);
-    window.setTimeout(() => {
-      setToastMsg((prev) => (prev === msg ? null : prev));
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
     }, 2800);
   };
 
@@ -114,22 +135,35 @@ export default function App() {
     [decisions, verifiedPriceWan],
   );
 
-  // 点击任意原文证据锚点：切换左侧材料标签页并滚动高亮，窄屏下切至原文面板并提供一键返回
+  // 点击任意原文证据锚点：切换左侧材料标签页并滚动高亮，窄屏下记忆当前位置后切至原文面板
   const handleJumpToEvidence = (ev: EvidenceRef) => {
+    if (window.innerWidth < 1024 && mobilePane === 'workbench') {
+      savedWorkbenchScrollYRef.current = window.scrollY;
+      setMobilePane('sources');
+    }
     setActiveSource(ev.source);
     setActiveEvidence(ev);
     setHighlightedTargetId(null);
     window.requestAnimationFrame(() => {
       setHighlightedTargetId(ev.targetId);
     });
-    if (window.innerWidth < 1024) {
-      setMobilePane('sources');
-    }
   };
 
-  // Step 2 拍板变更：同步更新关联草稿并撤销受影响项的已就绪状态
+  const handleReturnToWorkbenchMobile = () => {
+    setMobilePane('workbench');
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: savedWorkbenchScrollYRef.current, behavior: 'auto' });
+    });
+  };
+
+  // Step 2 拍板变更：仅在选项确实改变时同步更新关联草稿，避免误点已选卡冲掉手改内容
   const handleScopeChange = (scopeStrategy: ScopeStrategy) => {
-    const next = { ...decisions, scopeStrategy };
+    if (scopeStrategy === decisions.scopeStrategy) return;
+    const next: DecisionState = {
+      ...decisions,
+      scopeStrategy,
+      decisionsConfirmed: false,
+    };
     setDecisions(next);
     setHeDraft(composeHeDraft(next, verifiedPriceWan));
     setInternalDraft(composeInternalDraft(next));
@@ -137,46 +171,79 @@ export default function App() {
   };
 
   const handleCrmAmountChange = (crmAmountStrategy: CrmAmountStrategy) => {
-    setDecisions((prev) => ({ ...prev, crmAmountStrategy }));
+    if (crmAmountStrategy === decisions.crmAmountStrategy) return;
+    setDecisions((prev) => ({
+      ...prev,
+      crmAmountStrategy,
+      decisionsConfirmed: false,
+    }));
     setReadyMap((prev) => ({ ...prev, crm: false }));
   };
 
   const handleCrossProjectChange = (crossProjectStrategy: CrossProjectStrategy) => {
-    const next = { ...decisions, crossProjectStrategy };
+    if (crossProjectStrategy === decisions.crossProjectStrategy) return;
+    const next: DecisionState = {
+      ...decisions,
+      crossProjectStrategy,
+      decisionsConfirmed: false,
+    };
     setDecisions(next);
     setHeDraft(composeHeDraft(next, verifiedPriceWan));
     setReadyMap((prev) => ({ ...prev, he: false, crm: false }));
   };
 
-  // 商务核价必填槽变更：局部精准替换草稿中的价格槽位，保留用户对其他段落的手工编辑
-  const handleVerifiedPriceChange = (val: string) => {
-    const sanitized = val.replace(/[^\d.]/g, '');
-    const prevToken = verifiedPriceWan.trim()
-      ? `${verifiedPriceWan.trim()} 万元`
-      : PRICE_SLOT_TOKEN;
-    const nextToken = sanitized.trim() ? `${sanitized.trim()} 万元` : PRICE_SLOT_TOKEN;
+  // 商务核价必填槽变更：限制合法十进制输入，局部精准替换价格槽位（兼容可选空格与万/万元），绝不静默覆盖用户对其他段落的手工改字
+  const handleVerifiedPriceChange = (rawInput: string) => {
+    const cleaned = rawInput.replace(/[^\d.]/g, '');
+    if (!/^\d*\.?\d{0,2}$/.test(cleaned)) {
+      return;
+    }
 
-    setVerifiedPriceWan(sanitized);
-    setHeDraft((prevDraft) =>
-      prevDraft.includes(prevToken)
-        ? prevDraft.replace(prevToken, nextToken)
-        : composeHeDraft(decisions, sanitized),
-    );
+    const prevValid = isValidPositivePrice(verifiedPriceWan) ? verifiedPriceWan.trim() : '';
+    const nextValid = isValidPositivePrice(cleaned) ? cleaned.trim() : '';
+    const nextDisplay = nextValid ? `${nextValid} 万元` : PRICE_SLOT_TOKEN;
+
+    setVerifiedPriceWan(cleaned);
+    setHeDraft((prevDraft) => {
+      if (prevDraft.includes(PRICE_SLOT_TOKEN)) {
+        return prevDraft.replace(PRICE_SLOT_TOKEN, nextDisplay);
+      }
+      if (prevValid) {
+        const prevPricePattern = new RegExp(
+          `(^|[^\\d.])(${escapeRegExp(prevValid)}\\s*万(?:元)?)(?!\\d)`,
+        );
+        if (prevPricePattern.test(prevDraft)) {
+          return prevDraft.replace(prevPricePattern, `$1${nextDisplay}`);
+        }
+      }
+      // 若用户手工删除了价格短语，保留用户全文不强行重置，由核价门禁提示手动补入或点重置
+      return prevDraft;
+    });
     setReadyMap((prev) => ({ ...prev, he: false, crm: false }));
   };
 
-  // 复制并切换就绪状态（按下去有回应，再按可撤回）
-  const handleToggleReady = (tab: OutputTabKey, copyText?: string) => {
+  // 复制并切换就绪状态（真实检测剪贴板结果，支持二次点击撤回）
+  const handleToggleReady = async (tab: OutputTabKey, copyText?: string) => {
     const nextReady = !readyMap[tab];
     setReadyMap((prev) => ({ ...prev, [tab]: nextReady }));
     if (nextReady) {
+      if (tab === 'crm') {
+        showToast('已模拟写回沧汀销售系统（CT-26114 及跨项目工单状态已更新）');
+        return;
+      }
+      let copiedOk = false;
       if (copyText && navigator.clipboard?.writeText) {
-        void navigator.clipboard.writeText(copyText).catch(() => {});
+        try {
+          await navigator.clipboard.writeText(copyText);
+          copiedOk = true;
+        } catch {
+          copiedOk = false;
+        }
       }
       showToast(
-        tab === 'crm'
-          ? '已模拟写回沧汀销售系统（CT-26114 及跨项目工单状态已更新）'
-          : '已复制合规跟进文本到剪贴板，并标记为就绪',
+        copiedOk
+          ? '已复制合规跟进文本到剪贴板，并标记为就绪'
+          : '已标记本项就绪（当前浏览器限制自动写剪贴板，可从文本框手动全选复制）',
       );
     } else {
       showToast('已撤回就绪标记，可继续编辑内容');
@@ -184,12 +251,13 @@ export default function App() {
   };
 
   // 可选实时大模型 BYOK 草稿微调
-  const handleRunAiRewrite = async (
-    tab: Exclude<OutputTabKey, 'crm'>,
-    instruction: string,
-  ) => {
-    setIsAiRewriting(true);
-    setAiRewriteError(null);
+  const handleRunAiRewrite = async (tab: DraftTabKey, instruction: string) => {
+    rewriteAbortRef.current?.abort();
+    const abortController = new AbortController();
+    rewriteAbortRef.current = abortController;
+
+    setRewritingTab(tab);
+    setAiRewriteErrors((prev) => ({ ...prev, [tab]: null }));
     try {
       const currentDraft =
         tab === 'qiu' ? qiuDraft : tab === 'he' ? heDraft : internalDraft;
@@ -204,21 +272,32 @@ export default function App() {
         config: llmConfig,
         system: promptPair.system,
         user: promptPair.user,
+        externalSignal: abortController.signal,
       });
+      if (abortController.signal.aborted) return;
       if (tab === 'qiu') setQiuDraft(rewritten);
       else if (tab === 'he') setHeDraft(rewritten);
       else setInternalDraft(rewritten);
       setReadyMap((prev) => ({ ...prev, [tab]: false }));
       showToast('实时 AI 改写完成，红线守卫已完成复检');
     } catch (err) {
-      setAiRewriteError(err instanceof Error ? err.message : '实时改写调用失败');
+      if (abortController.signal.aborted) return;
+      setAiRewriteErrors((prev) => ({
+        ...prev,
+        [tab]: err instanceof Error ? err.message : '实时改写调用失败',
+      }));
     } finally {
-      setIsAiRewriting(false);
+      if (rewriteAbortRef.current === abortController) {
+        setRewritingTab(null);
+      }
     }
   };
 
   // 一键重置完整演示流程
   const handleResetAll = () => {
+    rewriteAbortRef.current?.abort();
+    rewriteAbortRef.current = null;
+    setRewritingTab(null);
     setDecisions(INITIAL_DECISIONS);
     setVerifiedPriceWan('');
     setQiuDraft(composeQiuDraft());
@@ -229,8 +308,10 @@ export default function App() {
     setActiveSource('transcript');
     setShowResolvedAsr(true);
     setHighlightedTargetId('tr-0143');
-    setActiveEvidence(null);
-    setAiRewriteError(null);
+    setActiveEvidence(EVIDENCE_INDEX.tr0143);
+    setAiRewriteErrors(INITIAL_REWRITE_ERRORS);
+    setMobilePane('workbench');
+    setShowQuickGuide(true);
     showToast('已重置回林可刚结束砚湖水库拜访时的初始复盘状态');
   };
 
@@ -299,7 +380,7 @@ export default function App() {
           <div className="grid w-full grid-cols-2 gap-1.5">
             <button
               type="button"
-              onClick={() => setMobilePane('workbench')}
+              onClick={handleReturnToWorkbenchMobile}
               className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold ${
                 mobilePane === 'workbench'
                   ? 'bg-sky-600 text-white shadow-sm'
@@ -310,7 +391,12 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setMobilePane('sources')}
+              onClick={() => {
+                if (mobilePane === 'workbench') {
+                  savedWorkbenchScrollYRef.current = window.scrollY;
+                }
+                setMobilePane('sources');
+              }}
               className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold ${
                 mobilePane === 'sources'
                   ? 'bg-sky-600 text-white shadow-sm'
@@ -346,14 +432,16 @@ export default function App() {
             }`}
           >
             {mobilePane === 'sources' && (
-              <button
-                type="button"
-                onClick={() => setMobilePane('workbench')}
-                className="mb-3 inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 lg:hidden"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                核对完毕，返回刚才的复盘操作位置
-              </button>
+              <div className="sticky top-[6.75rem] z-20 mb-3 lg:hidden">
+                <button
+                  type="button"
+                  onClick={handleReturnToWorkbenchMobile}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-300 bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-md"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  核对完毕，返回刚才的复盘操作位置
+                </button>
+              </div>
             )}
             <SourceMaterialPane
               activeSource={activeSource}
@@ -449,11 +537,13 @@ export default function App() {
               internalGuardrails={internalGuardrails}
               crmDiffs={crmDiffs}
               readyMap={readyMap}
-              onToggleReady={handleToggleReady}
+              onToggleReady={(tab, copyText) => {
+                void handleToggleReady(tab, copyText);
+              }}
               onSelectEvidence={handleJumpToEvidence}
               hasApiKey={Boolean(llmConfig.apiKey.trim())}
-              isAiRewriting={isAiRewriting}
-              aiRewriteError={aiRewriteError}
+              rewritingTab={rewritingTab}
+              aiRewriteErrors={aiRewriteErrors}
               onRunAiRewrite={handleRunAiRewrite}
               onOpenByokModal={() => setByokModalOpen(true)}
             />

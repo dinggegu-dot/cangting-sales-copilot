@@ -27,8 +27,9 @@ export async function callOpenAiCompatibleChat(params: {
   system: string;
   user: string;
   timeoutMs?: number;
+  externalSignal?: AbortSignal;
 }): Promise<string> {
-  const { config, system, user, timeoutMs = 25000 } = params;
+  const { config, system, user, timeoutMs = 25000, externalSignal } = params;
   const cleanBase = config.baseUrl.trim().replace(/\/+$/, '');
   const apiKey = config.apiKey.trim();
 
@@ -37,6 +38,8 @@ export async function callOpenAiCompatibleChat(params: {
   }
 
   const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort);
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
@@ -77,5 +80,6 @@ export async function callOpenAiCompatibleChat(params: {
     throw err instanceof Error ? err : new Error('网络请求失败，请检查 Base URL 是否支持浏览器直连 (CORS)。');
   } finally {
     window.clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
