@@ -105,7 +105,8 @@ export function checkHeGuardrails(
   const hasUnfilledToken = draftText.includes(PRICE_SLOT_TOKEN);
   const cleanPrice = verifiedPriceWan.trim();
   const isValidNumber = /^\d+(?:\.\d{1,2})?$/.test(cleanPrice) && Number(cleanPrice) > 0;
-  const pricePassed = isValidNumber && !hasUnfilledToken;
+  const draftContainsVerifiedPrice = isValidNumber && draftText.includes(cleanPrice);
+  const pricePassed = isValidNumber && !hasUnfilledToken && draftContainsVerifiedPrice;
 
   // 检测是否越界承诺“保证清干净 / 包清”
   const sanitizedClearingText = draftText.replace(

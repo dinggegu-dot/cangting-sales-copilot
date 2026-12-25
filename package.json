@@ -6,7 +6,7 @@
   "description": "沧汀水下科技 AI 销售助手原型：拜访后四源纠偏与多方防踩雷跟进工作台（场景C：砚湖水库）",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
