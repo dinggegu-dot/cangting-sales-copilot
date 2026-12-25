@@ -6,6 +6,12 @@ import { EVIDENCE_INDEX, QIU_LANDMINE_PRESETS } from '../../data/sceneC';
 import { CASE_BUNDLES, MASTER_SCHEDULE_ITEMS } from '../../data/scheduleData';
 import { answerSalesQuestionLocally } from '../assistantBrain';
 import {
+  BREAKING_SIGNAL_PRESETS,
+  INITIAL_LIVE_MUTATIONS,
+  LAB_TIMESTAMP_CSV_CONTENT,
+  tryApplyLiveSalesMutation,
+} from '../liveMutationEngine';
+import {
   PRICE_SLOT_TOKEN,
   composeBridgeHePrivateQuote,
   composeHeReservoirDraft,
@@ -239,5 +245,52 @@ describe('跨三案本地对话秘书大脑与 CRM Diff', () => {
       })[0].after,
     ).toContain('3.8 万元');
     expect(computeSceneACrmDiffs(true, '19.8')[0].after).toContain('19.8 万元');
+  });
+});
+
+describe('v3 动态状态变更引擎与真实交付物生成 (liveMutationEngine)', () => {
+  it('喂入砚湖水深突发消息后，自动补齐 9.5 米水深并联动更新邱主任清单与内部评估单', () => {
+    const res = tryApplyLiveSalesMutation(
+      BREAKING_SIGNAL_PRESETS[0].rawMessage,
+      INITIAL_LIVE_MUTATIONS,
+    );
+    expect(res?.matched).toBe(true);
+    expect(res?.nextMutations.reservoirDepthMeters).toBe('9.5');
+
+    const updatedQiu = composeQiuDraft(res?.nextMutations.reservoirDepthMeters ?? null);
+    expect(updatedQiu).toContain('9.5 米');
+    expect(checkQiuGuardrails(updatedQiu).every((r) => r.passed)).toBe(true);
+  });
+
+  it('喂入北洄河晚间微信后，自动写入图像声呐选配并利用周四免跑空档排入望桐桥看水尺日程', () => {
+    const res = tryApplyLiveSalesMutation(
+      BREAKING_SIGNAL_PRESETS[1].rawMessage,
+      INITIAL_LIVE_MUTATIONS,
+    );
+    expect(res?.nextMutations.bridgeSonarConfirmed).toBe(true);
+    expect(res?.nextMutations.bridgeThuInspectionAdded).toBe(true);
+
+    const updatedQuote = composeBridgeHePrivateQuote('3.8', true);
+    expect(updatedQuote).toContain('高分辨图像声呐模块');
+  });
+
+  it('喂入湾屿理工 Python 验通消息或自由输入“提醒我周四下午三点…”均能生成对应排班更新', () => {
+    const labRes = tryApplyLiveSalesMutation(
+      BREAKING_SIGNAL_PRESETS[2].rawMessage,
+      INITIAL_LIVE_MUTATIONS,
+    );
+    expect(labRes?.nextMutations.labExactDateConfirmed).toContain('12');
+
+    const customRes = tryApplyLiveSalesMutation(
+      '提醒我周四下午三点给商务闫姐打电话核单桥差旅',
+      INITIAL_LIVE_MUTATIONS,
+    );
+    expect(customRes?.nextMutations.customEvents).toHaveLength(1);
+    expect(customRes?.nextMutations.customEvents[0].dayKey).toBe('12/24');
+  });
+
+  it('湾屿理工 25fps 硬件采集端时间戳 CSV 样数据字段结构完整', () => {
+    expect(LAB_TIMESTAMP_CSV_CONTENT).toContain('device_capture_pts_us');
+    expect(LAB_TIMESTAMP_CSV_CONTENT).toContain('osd_burned');
   });
 });

@@ -14,16 +14,21 @@ export function isValidPositivePrice(val: string): boolean {
 
 /* ========================= 场景 C：砚湖水库 ========================= */
 
-export function composeQiuDraft(): string {
+export function composeQiuDraft(knownDepthMeters: string | null = null): string {
+  const depthSection = knownDepthMeters
+    ? `2. 进水口拦污栅缠绕物 · 工况确认：
+   - 刚已收到运行班核实的拦污栅处水深（约 ${knownDepthMeters} 米）及平板去字局部图，麻烦届时再帮忙确认一下平时无吸流的机组停机观察窗口时间。`
+    : `2. 进水口拦污栅缠绕物 · 先期工况摸底：
+   - 周二下午现场我把数字问混了，还没记准拦污栅缠绕物位置的实际水深，麻烦运行班帮忙核实一下大概水深及无吸流的停机观察窗口；
+   - 若吕师傅平板里方便让小方截 1～2 张去掉文字的露出旧绳局部图，可先发我供工具组初步预判。`;
+
   return `邱主任您好，按您嘱咐，周四你们内部交接班碰头我就不去打扰了。先把需贵中心协助确认的资料和现场配合人员清单发您，方便您会前分给同事：
 
 1. 迎水面接缝复查 · 资料室现场核对项（进场时在资料室当面核对即可，无需外发整套旧片，也不用搬全套图纸）：
    - 上次迎水面大坝接缝水下检查对应的年份，以及吕师傅重点关注的几处接缝点位记录（确认旧片是否有桩号或位置标记，确保同点位前后对比一一对应）；
    - 迎水面对应坝段接缝处的局部位置示意图 1～2 张。
 
-2. 进水口拦污栅缠绕物 · 先期工况摸底：
-   - 周二下午现场我把数字问混了，还没记准拦污栅缠绕物位置的实际水深，麻烦运行班帮忙核实一下大概水深及无吸流的停机观察窗口；
-   - 若吕师傅平板里方便让小方截 1～2 张去掉文字的露出旧绳局部图，可先发我供工具组初步预判。
+${depthSection}
 
 3. 预计进场时需配合人员（元旦节后具体时间听您安排）：
    - 资料室负责开门调阅的同事 1 位；运行班吕师傅或熟悉点位的值班同事 1 位。`;
@@ -53,17 +58,25 @@ export function composeHeReservoirDraft(
   return `贺工，周五中午前先把砚湖水库梳理后的概算口径发您对一下：\n\n${scopeBlock}\n\n3. 【结算框架核对】：\n   周二现场电话里邱主任提到咱们那份框架属维修口，查坝走哪项资金还不一定。方便把维修框架里具体能覆盖的服务清单发我核对一下名目吗？${tail}`;
 }
 
-export function composeReservoirInternalDraft(splitClearing: boolean): string {
+export function composeReservoirInternalDraft(
+  splitClearing: boolean,
+  knownDepthMeters: string | null = null,
+): string {
+  const depthLine = knownDepthMeters
+    ? `- 已补齐水深参数：运行班最新反馈拦污栅缠绕位置实际水深约 ${knownDepthMeters} 米（平板去字局部照已获），待确认进水口无吸流停机窗口；预计现场作业排期在元旦过完节后。`
+    : `- 待补齐参数：进水口真实水深（现场口误未拿到实数，已列入周三清单追问）+ 平板去字局部图；预计现场作业排期在元旦过完节后。`;
+
   return `【研发工具评估 & 节后预排班 · ${SCENE_META.projectId} 砚湖水库】
 - 现场实况：水库进水口水下拦污栅外侧附着大型不明缠绕物，运行班吕师傅描述体积“像一床被子一样”，露出旧绳但渔网/编织袋未明；现场看夹水瓶视频反馈 S2 小夹爪“好小”。
 - 当前对外口径：${splitClearing ? '已将清杂拆出留空拒保，待贵组评估边界' : '⚠️ 代理倾向打包试抓，急需贵组明确机械爪红线'}。
 - 请工具组评估：① S2 选配小爪靠近拦污栅是否有挂死或缠绕脐带缆高危风险？② 若一期仅做“不触碰抵近观察”，最小安全视距与断流要求是什么？
-- 待补齐参数：进水口真实水深（现场口误未拿到实数，已列入周三清单追问）+ 平板去字局部图；预计现场作业排期在元旦过完节后。`;
+${depthLine}`;
 }
 
 export function computeSceneCCrmDiffs(
   splitClearing: boolean,
   verifiedPriceWan: string,
+  knownDepthMeters: string | null = null,
 ): CrmDiffItem[] {
   const validPrice = isValidPositivePrice(verifiedPriceWan);
   return [
@@ -77,10 +90,12 @@ export function computeSceneCCrmDiffs(
       evidence: EVIDENCE_INDEX.tr0143,
     },
     {
-      field: '范围与风控边界',
+      field: '范围与水深工况',
       before: '坝面检查 + 进水口清杂拟一次做完，走维修框架',
       after: splitClearing
-        ? '一期迎水面接缝同点位复查；二期拦污栅清杂暂空拒保（缺真实水深 + 小夹爪尺寸不足）；维修框架适用性待核'
+        ? `一期迎水面接缝复查；二期拦污栅清杂暂空拒保（${
+            knownDepthMeters ? `已补齐水深约 ${knownDepthMeters} 米` : '缺真实水深'
+          } + 小夹爪尺寸不足）；维修框架适用性待核`
         : '尝试合并打包（⚠️ 含高危工程越界预警）',
       tag: '纠偏',
       evidence: EVIDENCE_INDEX.tr0242,
@@ -109,22 +124,31 @@ export function composeBridgeSampleCoverNote(config: BridgeSampleConfig): string
 - 严格遵循袁工要求仅做客观位置与视频秒级跳转索引，不写任何“病害等级/检测评定结论”，免得影响桥养中心后续盖章。`;
 }
 
-export function composeBridgeHePrivateQuote(singleBridgePriceWan: string): string {
+export function composeBridgeHePrivateQuote(
+  singleBridgePriceWan: string,
+  sonarConfirmed = false,
+): string {
   const clean = singleBridgePriceWan.trim();
   const priceText = isValidPositivePrice(clean) ? `${clean} 万元` : PRICE_SLOT_TOKEN;
+
+  const machineBlock = sonarConfirmed
+    ? `2. 【汐眼 S2 整机采购报价（沅砺自用 · 已含图像声呐选配）】：
+   按您刚确认的浑水拍桥墩需求，已在标准观察包（主机+控制端+照明+可见光相机）基础上增列「选配：高分辨图像声呐模块」，抬头单开「沅砺工程」私发给您核对。`
+    : `2. 【汐眼 S2 整机采购报价（沅砺自用）】：
+   标准观察包（主机+控制端+照明+可见光相机）渠道报价单已备好；您周五说还要问下现场干活同事提的选配配件（比如定位附件或声呐），您确认配件清单后我一并塞进沅砺抬头的正式报价单发您。`;
 
   return `贺工，咱们内部单聊的价格我单独发您微信（抬头开「沅砺工程」，绝不混进给袁工的那份例会样例里）：
 
 1. 【望桐桥单座水下巡查服务价】：
    上次电话里聊的 6.8 万是望桐+南渡两座桥不含差旅的粗估；周五现场袁工明确南渡桥没列进计划，只先做望桐桥 1 座。我刚找商务闫姐按单桥单趟（含工程人员排期、差旅及全套点位索引交付）重新核了底价，单趟为 ${priceText}。
 
-2. 【汐眼 S2 整机采购报价（沅砺自用）】：
-   标准观察包（主机+控制端+照明+可见光相机）渠道报价单已备好；您周五说还要问下现场干活同事提的选配配件（比如定位附件或声呐），您确认配件清单后我一并塞进沅砺抬头的正式报价单发您。`;
+${machineBlock}`;
 }
 
 export function computeSceneBCrmDiffs(
   singleBridgePriceWan: string,
   config: BridgeSampleConfig,
+  sonarConfirmed = false,
 ): CrmDiffItem[] {
   const valid = isValidPositivePrice(singleBridgePriceWan);
   return [
@@ -148,9 +172,11 @@ export function computeSceneBCrmDiffs(
       evidence: SCENE_B_EVIDENCE.wxHePdfClip,
     },
     {
-      field: '渠道双轨隔离红线',
+      field: '渠道双轨隔离与自购配件',
       before: 'S2 彩页寄过，机器价格给一份',
-      after: '给袁工样例严禁带沧汀名、严禁写病害评定结论；S2 购机价单开「沅砺工程」抬头私发贺旭，严禁串发业主',
+      after: `给袁工样例严禁带沧汀名、严禁写病害评定结论；S2 购机价${
+        sonarConfirmed ? '（已确认加配图像声呐）' : ''
+      }单开「沅砺工程」抬头私发贺旭`,
       tag: '新增',
       evidence: SCENE_B_EVIDENCE.wxHeWhiteLabel,
     },
@@ -159,7 +185,11 @@ export function computeSceneBCrmDiffs(
 
 /* ========================= 场景 A：湾屿理工 ========================= */
 
-export function composeWeiEngineeringDraft(): string {
+export function composeWeiEngineeringDraft(exactLoanerDate: string | null = null): string {
+  const scheduleLine = exactLoanerDate
+    ? `- 博士生刚跑通了 Python 时间戳脚本，水池管理员已敲定 **${exactLoanerDate} 全天** 借测（走押金借用流程），请工程排期表正式锁死该日档期；`
+    : `- 上周五学校水池有本科生上课且先验数据未发车；他们预计 **12 月 28 日那周** 约水池管理员借测（校方可走押金借用流程），先帮我在工程排期表预占一下档期；`;
+
   return `阿巍，刚跟湾屿理工周岚老师和博士生唐沐当面对完，回答你问的实验场景，顺便请你帮核两件事 + 预占个借测排班：
 
 1. 【他们具体做什么实验】：
@@ -167,15 +197,15 @@ export function composeWeiEngineeringDraft(): string {
 2. 【周五午饭前急需你帮调两样东西】：
    - 上次展会那台拍的水池无时间/深度烧字原片：截取 20～30 秒放板走一走的片段（不要上面有人游泳那段，他们怕师弟误放进论文；最好 25fps，走网盘原文件别让微信压缩）；
    - 查清展会那台刷过两版固件的机器，导出的逐帧时间戳到底是「设备端硬件采集时刻」还是「上位机电脑接收时刻」（若是接收端需说明延时抖动），先给几行接口返回样例数据让博士生用 Python 试读（ROS 2 非必需）。
-3. 【样机借测预排班 & 官网错链】：
-   - 这周五学校水池有本科生上课且先验数据，不发车；他们预计 **12 月 28 日那周** 约水池管理员借测（校方可走押金借用流程），先帮我在工程排期表预占一下档期；
+3. 【样机借测排班 & 官网错链】：
+   ${scheduleLine}
    - 顺便转官网同事：官网“二次开发”点进去错挂成了以前比赛的小船图片，抽空换一下。`;
 }
 
 export function composeTangStudentDraft(): string {
   return `唐博士，今天聊的几个技术点我已同步给我们工程同事阿巍核查那台双固件样机了，跟你对齐下节奏：
 
-1. **接口样数据与时钟基准（周五午饭前先发你）**：我们先抽几行真实的逐帧时间戳返回样例（CSV/JSON）发你用 Python 跑脚本，同时给你确认清楚时间戳是设备采集端触发还是电脑接收端（含延时说明），ROS 2 桥你们后续按需自接即可。
+1. **接口样数据与时钟基准（随附 CSV 样例先供你跑 Python）**：我们先抽几行真实的逐帧时间戳返回样例（CSV/JSON）发你用 Python 跑脚本，同时确认清楚时间戳是设备采集端触发还是电脑接收端（含延时说明），ROS 2 桥你们后续按需自接即可。
 2. **无烧字水池原片**：挑一段 20～30 秒水池放板测试、无右下角时间深度字样、无人游泳的未压缩原片（优先 25fps），用网盘链接发你，不走微信直传压缩。
 3. **水池借测排期**：按咱们定的，等你跑通样数据觉得没问题，我们预留了 **12 月 28 日那周** 的样机档期（可配合学校走借用押金手续），届时你跟水池管理员敲定哪天告诉我即可。`;
 }
@@ -201,6 +231,7 @@ export function composeZhouGroupQuoteDraft(
 export function computeSceneACrmDiffs(
   splitSingleUnit: boolean,
   unitPriceWan: string,
+  exactLoanerDate: string | null = null,
 ): CrmDiffItem[] {
   const valid = isValidPositivePrice(unitPriceWan);
   return [
@@ -225,7 +256,9 @@ export function computeSceneACrmDiffs(
     {
       field: '样机借测排班与群禁忌',
       before: '问能不能带一台去学校水池',
-      after: '本周五水池有课先线上验数据；已锁 12/28 那周借测预排期（可走押金）；群发报价严禁加密附件',
+      after: exactLoanerDate
+        ? `Python 样数据已验通，正式锁定 ${exactLoanerDate} 全天水池借测（走押金）；群发报价严禁加密附件`
+        : '12/18 水池有课未发车；已预占 12/28 那周借测档期（可走押金）；群发报价严禁加密附件',
       tag: '新增',
       evidence: SCENE_A_EVIDENCE.tr0709,
     },

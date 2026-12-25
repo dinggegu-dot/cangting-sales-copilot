@@ -1,5 +1,16 @@
 export type ProjectCaseId = 'sceneC' | 'sceneB' | 'sceneA';
 export type SourceType = 'card' | 'transcript' | 'memo' | 'wechat';
+export type ActionItemId =
+  | 'c-qiu'
+  | 'c-he'
+  | 'c-internal'
+  | 'b-sample'
+  | 'b-he-quote'
+  | 'a-wei'
+  | 'a-tang'
+  | 'a-zhou';
+
+export type CanvasTab = 'deliverable' | 'calendar' | 'dossier';
 
 export interface EvidenceRef {
   id: string;
@@ -128,6 +139,38 @@ export interface ScheduleItem {
   actionButtonLabel?: string;
 }
 
+export type CalendarDayKey = '12/18' | '12/22' | '12/23' | '12/24' | '12/25' | '12/28+';
+
+export interface SwimlaneEvent {
+  id: string;
+  dayKey: CalendarDayKey;
+  lane: 'personal' | 'engineering';
+  timeSlot: string;
+  title: string;
+  subtitle: string;
+  status: 'freed' | 'deadline' | 'active' | 'dispatch' | 'custom_added';
+  projectShort: string;
+  caseId?: ProjectCaseId;
+  evidence?: EvidenceRef;
+  targetActionId?: ActionItemId;
+  scheduleConfirmId?: string;
+}
+
+export interface LiveContextMutations {
+  reservoirDepthMeters: string | null;
+  bridgeSonarConfirmed: boolean;
+  bridgeThuInspectionAdded: boolean;
+  labExactDateConfirmed: string | null;
+  customEvents: SwimlaneEvent[];
+}
+
+export interface BreakingSignalPreset {
+  id: string;
+  badge: string;
+  title: string;
+  rawMessage: string;
+}
+
 export interface BridgeSampleRow {
   bridgeName: string;
   pierNo: string;
@@ -197,10 +240,13 @@ export type TimelineEvent =
       timestamp: string;
     }
   | {
-      id: string;
+      id: 'welcome' | string;
       kind: 'assistant_answer';
       text: string;
       timestamp: string;
+      mutationsApplied?: string[];
       evidences?: EvidenceRef[];
       suggestDropCaseId?: ProjectCaseId;
+      openCanvasTab?: CanvasTab;
+      openActionId?: ActionItemId;
     };
