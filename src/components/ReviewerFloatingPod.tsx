@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookOpen,
   ChevronDown,
@@ -9,6 +10,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import { SPRING_MODAL } from '../ui/motionTokens';
 
 interface ReviewerFloatingPodProps {
   hasApiKey: boolean;
@@ -59,12 +61,19 @@ export function ReviewerFloatingPod({
 
   return (
     <div ref={podRef} className="fixed right-4 bottom-4 z-40 flex flex-col items-end print:hidden">
-      {open && (
-        <div
-          role="dialog"
-          aria-label="面试评审控制台"
-          className="mb-2.5 w-[310px] overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-200 shadow-2xl sm:w-[340px]"
-        >
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="reviewer-pod-panel"
+            initial={{ opacity: 0, scale: 0.94, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 8 }}
+            transition={SPRING_MODAL}
+            style={{ transformOrigin: 'bottom right' }}
+            role="dialog"
+            aria-label="面试评审控制台"
+            className="mb-2.5 w-[310px] overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/98 p-4 text-xs text-zinc-200 shadow-2xl backdrop-blur sm:w-[340px]"
+          >
           <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
             <div className="flex items-center gap-1.5 font-semibold text-white">
               <GraduationCap className="h-4 w-4 text-amber-400" />
@@ -168,14 +177,17 @@ export function ReviewerFloatingPod({
               </button>
             </div>
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 角落常驻悬浮胶囊：一眼可见但绝不污染主工作区 */}
-      <button
+      <motion.button
+        whileHover={{ y: -1 }}
+        whileTap={{ scale: 0.97 }}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-zinc-800 bg-zinc-950/95 px-3.5 py-2 text-xs font-medium text-white shadow-xl backdrop-blur transition-transform hover:scale-[1.02] active:scale-[0.98]"
+        className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-zinc-800 bg-zinc-950/95 px-3.5 py-2 text-xs font-medium text-white shadow-xl backdrop-blur"
       >
         <GraduationCap className="h-3.5 w-3.5 text-amber-400" />
         <span>评审控制台</span>
@@ -188,7 +200,7 @@ export function ReviewerFloatingPod({
           />
           {hasApiKey ? '满血AI已连' : '填Key / 架构透视'}
         </span>
-      </button>
+      </motion.button>
     </div>
   );
 }

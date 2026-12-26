@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AnimatePresence,
+  LayoutGroup,
+  MotionConfig,
+  motion,
+  useDragControls,
+} from 'framer-motion';
+import {
   ArrowLeft,
   ArrowUpRight,
   Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Flame,
   Mic,
   Plus,
@@ -84,6 +90,19 @@ import type {
   SourceType,
   TriageTier,
 } from './types/copilot';
+import {
+  RollingCounter,
+  SlidingTabButton,
+  SmoothExpand,
+  TactileProgressRing,
+} from './ui/MotionPrimitives';
+import {
+  EASE_STAGE,
+  SPRING_LAYOUT,
+  SPRING_MODAL,
+  SPRING_SHEET,
+  getPreferredScrollBehavior,
+} from './ui/motionTokens';
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -229,6 +248,16 @@ export default function App() {
   const [yanReplied, setYanReplied] = useState(false);
   const [weiReplied, setWeiReplied] = useState(false);
   const [rdReplied, setRdReplied] = useState(false);
+  const [justUnlockedIds, setJustUnlockedIds] = useState<Record<string, boolean>>({});
+  const unlockTimerRef = useRef<number | null>(null);
+  const sheetDragControls = useDragControls();
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current);
+    };
+  }, []);
 
   /* ---------- 对内点火 & 三案待发草稿状态 ---------- */
   const [yanPingDraft, setYanPingDraft] = useState(() => composeYanCommercePingDraft());
@@ -362,10 +391,29 @@ export default function App() {
 
   /* ---------- 对内同事企微回执触发器 ---------- */
   const triggerYanRelayUnlock = () => {
-    if (!isValidPositivePrice(bSinglePriceWan)) applyVerifiedBridgePrice('3.8');
-    if (!isValidPositivePrice(cPriceWan)) applyVerifiedReservoirPrice('4.8');
-    if (!isValidPositivePrice(aUnitPriceWan)) applyVerifiedLabUnitPrice('21.5');
+    const newlyUnlocked: Record<string, boolean> = {};
+    if (!isValidPositivePrice(bSinglePriceWan)) {
+      applyVerifiedBridgePrice('3.8');
+      newlyUnlocked['b-he-quote'] = true;
+    }
+    if (!isValidPositivePrice(cPriceWan)) {
+      applyVerifiedReservoirPrice('4.8');
+      newlyUnlocked['c-he'] = true;
+    }
+    if (!isValidPositivePrice(aUnitPriceWan)) {
+      applyVerifiedLabUnitPrice('21.5');
+      newlyUnlocked['a-zhou'] = true;
+    }
     setYanReplied(true);
+
+    if (Object.keys(newlyUnlocked).length > 0) {
+      setJustUnlockedIds(newlyUnlocked);
+      if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = window.setTimeout(() => {
+        setJustUnlockedIds({});
+        unlockTimerRef.current = null;
+      }, 4500);
+    }
   };
 
   const triggerWeiRelayUnlock = () => {
@@ -378,15 +426,23 @@ export default function App() {
     setRdReplied(true);
   };
 
+  // 防抢焦视口跟随：仅当目标卡头部落在舒适可视区之外时才在布局弹簧落定后平滑对齐
+  const scrollCardIntoComfortableView = (targetId: string, delayMs = 210) => {
+    window.setTimeout(() => {
+      const el = document.getElementById(`triage-card-${targetId}`);
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 76 || rect.top > window.innerHeight - 160) {
+        el.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'nearest' });
+      }
+    }, delayMs);
+  };
+
   const focusAndScrollToCard = (targetId: string) => {
     setMobileSheetOpen(false);
     setStage('triage_desk');
     setExpandedId(targetId);
-    window.setTimeout(() => {
-      document
-        .getElementById(`triage-card-${targetId}`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 60);
+    scrollCardIntoComfortableView(targetId, 210);
   };
 
   /* ---------- 构建全景四顺位智能分诊队列 ---------- */
@@ -783,11 +839,7 @@ export default function App() {
     const nextId = nextCandidate ? nextCandidate.id : null;
     setExpandedId(nextId);
     if (nextId) {
-      window.setTimeout(() => {
-        document
-          .getElementById(`triage-card-${nextId}`)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 60);
+      scrollCardIntoComfortableView(nextId, 220);
     }
   };
 
@@ -1003,6 +1055,7 @@ export default function App() {
     setYanReplied(false);
     setWeiReplied(false);
     setRdReplied(false);
+    setJustUnlockedIds({});
     setMutations(INITIAL_LIVE_MUTATIONS);
     setCompanionTab('calendar');
     setMobileSheetOpen(false);
@@ -1509,45 +1562,52 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileSheetOpen]);
 
-  const renderCompanionPane = () => (
-    <div className="flex h-full flex-col bg-white">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200/80 px-4 py-2.5">
-        <div role="tablist" aria-label="伴随工作台切换" className="inline-flex rounded-xl bg-zinc-100 p-1">
-          <button
-            type="button"
+  const renderCompanionPane = (inDraggableSheet = false) => (
+    <LayoutGroup id={inDraggableSheet ? 'sheet-companion-group' : 'desk-companion-group'}>
+      <div className="flex h-full flex-col bg-white">
+      <div
+        onPointerDown={inDraggableSheet ? (e) => sheetDragControls.start(e) : undefined}
+        style={inDraggableSheet ? { touchAction: 'none' } : undefined}
+        className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200/80 px-4 py-2.5"
+      >
+        <div
+          role="tablist"
+          aria-label="伴随工作台切换"
+          onPointerDown={(e) => e.stopPropagation()}
+          className="inline-flex rounded-xl bg-zinc-100 p-1"
+        >
+          <SlidingTabButton
             role="tab"
-            aria-selected={companionTab === 'calendar'}
+            ariaSelected={companionTab === 'calendar'}
+            active={companionTab === 'calendar'}
             onClick={() => setCompanionTab('calendar')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
-              companionTab === 'calendar'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-600 hover:text-zinc-900'
-            }`}
+            layoutGroupId={inDraggableSheet ? 'sheet-companion-pill' : 'desk-companion-pill'}
+            variant="white"
+            className="!px-3 !py-1.5"
           >
             <Calendar className="h-3.5 w-3.5" />
             双泳道排班周历
-          </button>
-          <button
-            type="button"
+          </SlidingTabButton>
+          <SlidingTabButton
             role="tab"
-            aria-selected={companionTab === 'dossier'}
+            ariaSelected={companionTab === 'dossier'}
+            active={companionTab === 'dossier'}
             onClick={() => setCompanionTab('dossier')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
-              companionTab === 'dossier'
-                ? 'bg-white text-zinc-950 shadow-sm'
-                : 'text-zinc-600 hover:text-zinc-900'
-            }`}
+            layoutGroupId={inDraggableSheet ? 'sheet-companion-pill' : 'desk-companion-pill'}
+            variant="white"
+            className="!px-3 !py-1.5"
           >
             <Mic className="h-3.5 w-3.5" />
             录音与四源原材
-          </button>
+          </SlidingTabButton>
         </div>
 
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setMobileSheetOpen(false)}
           aria-label="关闭抽屉"
-          className={`inline-flex h-8 w-8 items-center justify-center rounded-xl bg-zinc-100 text-zinc-600 hover:bg-zinc-200 ${
+          className={`tactile-btn inline-flex h-8 w-8 items-center justify-center rounded-xl bg-zinc-100 text-zinc-600 hover:bg-zinc-200 ${
             stage === 'chaos_intro' ? '' : 'lg:hidden'
           }`}
         >
@@ -1556,37 +1616,56 @@ export default function App() {
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 pb-20">
-        {companionTab === 'calendar' ? (
-          <DualLaneCalendarCanvas
-            mutations={mutations}
-            confirmedSchedules={confirmedSchedules}
-            onToggleScheduleConfirm={(sid) => {
-              const next = !confirmedSchedules[sid];
-              setConfirmedSchedules((p) => ({ ...p, [sid]: next }));
-              showToast(next ? '已锁定该排班档期' : '已取消锁档');
-            }}
-            bridgePdfFixed={bridgePdfFixed}
-            onOpenAction={(aid) => {
-              setMobileSheetOpen(false);
-              focusAndScrollToCard(aid);
-            }}
-            onSelectEvidence={handleSelectEvidence}
-          />
-        ) : (
-          <RawDossierDrawer
-            activeCaseId={dossierCaseId}
-            onSelectCaseId={setDossierCaseId}
-            activeSource={dossierSource}
-            onSelectSource={setDossierSource}
-            highlightedTargetId={highlightedTargetId}
-            onHighlightTarget={setHighlightedTargetId}
-            activeEvidence={activeEvidence}
-            showResolvedAsr={showResolvedAsr}
-            onToggleResolvedAsr={() => setShowResolvedAsr((v) => !v)}
-          />
-        )}
+        <AnimatePresence mode="wait" initial={false}>
+          {companionTab === 'calendar' ? (
+            <motion.div
+              key="companion-cal"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <DualLaneCalendarCanvas
+                mutations={mutations}
+                confirmedSchedules={confirmedSchedules}
+                onToggleScheduleConfirm={(sid) => {
+                  const next = !confirmedSchedules[sid];
+                  setConfirmedSchedules((p) => ({ ...p, [sid]: next }));
+                  showToast(next ? '已锁定该排班档期' : '已取消锁档');
+                }}
+                bridgePdfFixed={bridgePdfFixed}
+                onOpenAction={(aid) => {
+                  setMobileSheetOpen(false);
+                  focusAndScrollToCard(aid);
+                }}
+                onSelectEvidence={handleSelectEvidence}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="companion-dossier"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <RawDossierDrawer
+                activeCaseId={dossierCaseId}
+                onSelectCaseId={setDossierCaseId}
+                activeSource={dossierSource}
+                onSelectSource={setDossierSource}
+                highlightedTargetId={highlightedTargetId}
+                onHighlightTarget={setHighlightedTargetId}
+                activeEvidence={activeEvidence}
+                showResolvedAsr={showResolvedAsr}
+                onToggleResolvedAsr={() => setShowResolvedAsr((v) => !v)}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-    </div>
+      </div>
+    </LayoutGroup>
   );
 
   const hasApiKey = Boolean(llmConfig.apiKey.trim());
@@ -1594,7 +1673,7 @@ export default function App() {
   const doneCount = doneEntries.length;
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       {/* 真实 A4 横向 PDF 打印专用 DOM */}
       <PrintOnlyBridgeSheet config={bSampleConfig} />
 
@@ -1613,12 +1692,12 @@ export default function App() {
             setDropModalOpen(true);
           }
         }}
-        className="flex h-dvh flex-col overflow-hidden bg-[#FAFAFA] text-zinc-900"
+        className="flex h-dvh flex-col overflow-hidden bg-transparent text-zinc-900"
       >
-        {/* 纯净零黑话顶栏：只服务销售林可当下的高频动作 */}
-        <header className="z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-200/75 bg-white/95 px-3.5 backdrop-blur sm:px-6">
+        {/* 纯净零黑话顶栏：毛玻璃微透 + 按压微阻尼 */}
+        <header className="z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-200/75 bg-white/88 px-3.5 backdrop-blur-md sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-950 text-xs font-bold text-white">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-950 text-xs font-bold text-white shadow-sm">
               汐
             </span>
             <div className="flex min-w-0 items-center gap-2">
@@ -1635,7 +1714,7 @@ export default function App() {
                     setMobileSheetOpen(false);
                     setStage('chaos_intro');
                   }}
-                  className="ml-1 hidden items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 md:inline-flex"
+                  className="tactile-btn ml-1 hidden items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 md:inline-flex"
                 >
                   <ArrowLeft className="h-3 w-3" />
                   三摊原材对比
@@ -1648,7 +1727,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setDropModalOpen(true)}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-zinc-800"
+              className="tactile-btn inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-zinc-800"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>丢语音 / 文件 / 微信</span>
@@ -1658,7 +1737,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setMobileSheetOpen(true)}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
+                className="tactile-btn inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
               >
                 <Calendar className="h-3.5 w-3.5 text-zinc-500" />
                 <span className="hidden sm:inline">周历 / 原材</span>
@@ -1671,7 +1750,7 @@ export default function App() {
                 type="button"
                 onClick={handleResetAll}
                 title="重置全部进度"
-                className="inline-flex min-h-[34px] items-center rounded-xl border border-zinc-200 bg-white p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+                className="tactile-btn inline-flex min-h-[34px] items-center rounded-xl border border-zinc-200 bg-white p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
@@ -1679,190 +1758,310 @@ export default function App() {
           </div>
         </header>
 
-        {/* 舞台切换：Before（三摊混乱原材） -> After（极致留白全景分诊台） */}
-        {stage === 'chaos_intro' ? (
-          <div className="flex-1 overflow-y-auto">
-            <ChaosToOrderStage
-              onCompleteTransform={() => {
-                setMobileSheetOpen(false);
-                setStage('triage_desk');
-              }}
-              onSkipInstant={() => {
-                setMobileSheetOpen(false);
-                setStage('triage_desk');
-              }}
-              onOpenMultimodalDrop={() => setDropModalOpen(true)}
-              onInspectRawCase={handleInspectRawFromIntro}
-            />
-          </div>
-        ) : (
-          <div className="flex min-h-0 flex-1">
-            <main className="flex-1 overflow-y-auto px-3.5 py-6 sm:px-8">
-              <div className="mx-auto max-w-[740px] space-y-6 pb-20">
-                {/* 极简今日战局头卡 */}
-                <section className="rounded-2xl border border-zinc-200/85 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)] sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2.5">
-                        <h2 className="text-base font-semibold tracking-tight text-zinc-950">
-                          {pendingEntries.length === 0
-                            ? '🎉 今晚待办已全部清零'
-                            : `今晚待拍板 ${pendingEntries.length} 项`}
-                        </h2>
-                        <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-zinc-600">
-                          已完成 {doneCount}/{totalCount}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-                        {pendingEntries.length === 0
-                          ? '3 场拜访的内部核价、催办横版 PDF 与甲方高红线事项均已妥当处理。'
-                          : '小汐已按「先抓 18:00 下班前同事点火 → 秒清催办 PDF → 定神核发甲方红线件」排好最优顺序，点任意行亦可随时插队。'}
-                      </p>
-                    </div>
-
-                    {fireFirstPending.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => void handleBatchFireAllInternal()}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 shadow-sm transition-all hover:bg-amber-400 active:scale-[0.985]"
-                      >
-                        <Flame className="h-3.5 w-3.5 fill-current" />
-                        一键发出 {fireFirstPending.length} 条同事点火（10秒拿回核价与样表）
-                      </button>
-                    )}
-                  </div>
-
-                  {/* 仿企业微信即时同事回执气泡（看得见的跨人接力与底价自动解锁） */}
-                  {(yanReplied || weiReplied || rdReplied) && (
-                    <div className="mt-4 space-y-2 border-t border-zinc-100 pt-3.5">
-                      {yanReplied && (
-                        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3 text-xs">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-700 text-[11px] font-bold text-white">
-                            闫
-                          </span>
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="font-semibold text-zinc-950">
-                                商务 · 闫姐 <span className="font-normal text-zinc-400">17:54 企微回执</span>
-                              </span>
-                              <span className="text-[11px] font-medium text-emerald-700">
-                                ✓ 已自动解锁 3 张报价卡
-                              </span>
-                            </div>
-                            <p className="text-zinc-700">
-                              “三单变更底价核好了，清杂千万别打包报，直接按下面核定数发：”
-                            </p>
-                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                              <button
-                                type="button"
-                                onClick={() => focusAndScrollToCard('b-he-quote')}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-950 hover:bg-emerald-100/60"
-                              >
-                                望桐单桥含差旅 3.8 万 → 去发贺旭 ↗
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => focusAndScrollToCard('c-he')}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-950 hover:bg-emerald-100/60"
-                              >
-                                砚湖单次坝检 4.8 万 → 去发周五概算 ↗
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => focusAndScrollToCard('a-zhou')}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-950 hover:bg-emerald-100/60"
-                              >
-                                湾屿单套科研包 21.5 万 → 去发课题组群 ↗
-                              </button>
-                            </div>
+        {/* 舞台切换：Before（三摊混乱原材） -> After（极致留白全景分诊台）丝滑衔接 */}
+        <AnimatePresence mode="wait" initial={false}>
+          {stage === 'chaos_intro' ? (
+            <motion.div
+              key="stage-chaos"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={EASE_STAGE}
+              className="flex-1 overflow-y-auto"
+            >
+              <ChaosToOrderStage
+                onCompleteTransform={() => {
+                  setMobileSheetOpen(false);
+                  setStage('triage_desk');
+                }}
+                onSkipInstant={() => {
+                  setMobileSheetOpen(false);
+                  setStage('triage_desk');
+                }}
+                onOpenMultimodalDrop={() => setDropModalOpen(true)}
+                onInspectRawCase={handleInspectRawFromIntro}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="stage-desk"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={EASE_STAGE}
+              className="flex min-h-0 flex-1"
+            >
+              <main className="flex-1 overflow-y-auto px-3.5 py-6 sm:px-8">
+                <LayoutGroup id="triage-queue-layout">
+                  <div className="mx-auto max-w-[740px] space-y-6 pb-24">
+                    {/* 极简今日战局头卡（带环形进度与翻滚数字） */}
+                    <motion.section
+                      layout="position"
+                      transition={SPRING_LAYOUT}
+                      className="surface-card rounded-2xl p-4 sm:p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2.5">
+                            <TactileProgressRing done={doneCount} total={totalCount} />
+                            <h2 className="text-base font-semibold tracking-tight text-zinc-950">
+                              {pendingEntries.length === 0 ? (
+                                '🎉 今晚待办已全部清零'
+                              ) : (
+                                <>
+                                  今晚待拍板{' '}
+                                  <RollingCounter
+                                    value={pendingEntries.length}
+                                    className="mx-0.5 font-mono"
+                                  />{' '}
+                                  项
+                                </>
+                              )}
+                            </h2>
+                            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-zinc-600">
+                              已完成 <RollingCounter value={doneCount} />/{totalCount}
+                            </span>
                           </div>
+                          <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
+                            {pendingEntries.length === 0
+                              ? '3 场拜访的内部核价、催办横版 PDF 与甲方高红线事项均已妥当处理。'
+                              : '小汐已按「先抓 18:00 下班前同事点火 → 秒清催办 PDF → 定神核发甲方红线件」排好最优顺序，点任意行亦可随时插队。'}
+                          </p>
                         </div>
-                      )}
 
-                      {weiReplied && (
-                        <div className="flex items-start gap-2.5 rounded-xl border border-zinc-200/90 bg-zinc-50/80 p-3 text-xs">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-[11px] font-bold text-white">
-                            巍
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
+                        <AnimatePresence initial={false}>
+                          {fireFirstPending.length > 0 && (
+                            <motion.button
+                              key="batch-fire-btn"
+                              initial={{ opacity: 0, scale: 0.94 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={{ opacity: 0, scale: 0.94 }}
+                              transition={SPRING_MODAL}
+                              type="button"
+                              onClick={() => void handleBatchFireAllInternal()}
+                              className="tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 shadow-sm hover:bg-amber-400"
+                            >
+                              <Flame className="h-3.5 w-3.5 fill-current" />
+                              一键发出 <RollingCounter value={fireFirstPending.length} />{' '}
+                              条同事点火（10秒拿回核价与样表）
+                            </motion.button>
+                          )}
+                        </AnimatePresence>
+                      </div>
+
+                      {/* 仿企业微信即时同事回执气泡（级联弹簧飞入） */}
+                      <SmoothExpand show={yanReplied || weiReplied || rdReplied}>
+                        <div className="mt-4 space-y-2 border-t border-zinc-100 pt-3.5">
+                          <AnimatePresence initial={false}>
+                            {yanReplied && (
+                              <motion.div
+                                key="reply-yan"
+                                initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: -4 }}
+                                transition={SPRING_LAYOUT}
+                                className="flex items-start gap-2.5 rounded-xl border border-emerald-200/85 bg-emerald-50/55 p-3 text-xs"
+                              >
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-700 text-[11px] font-bold text-white shadow-sm">
+                                  闫
+                                </span>
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-semibold text-zinc-950">
+                                      商务 · 闫姐{' '}
+                                      <span className="font-normal text-zinc-400">
+                                        17:54 企微回执
+                                      </span>
+                                    </span>
+                                    <span className="text-[11px] font-medium text-emerald-700">
+                                      ✓ 已自动解锁 3 张报价卡
+                                    </span>
+                                  </div>
+                                  <p className="text-zinc-700">
+                                    “三单变更底价核好了，清杂千万别打包报，直接按下面核定数发：”
+                                  </p>
+                                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => focusAndScrollToCard('b-he-quote')}
+                                      className="tactile-btn inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-950 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:bg-emerald-100/60"
+                                    >
+                                      望桐单桥含差旅 3.8 万 → 去发贺旭 ↗
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => focusAndScrollToCard('c-he')}
+                                      className="tactile-btn inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-950 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:bg-emerald-100/60"
+                                    >
+                                      砚湖单次坝检 4.8 万 → 去发周五概算 ↗
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => focusAndScrollToCard('a-zhou')}
+                                      className="tactile-btn inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-950 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:bg-emerald-100/60"
+                                    >
+                                      湾屿单套科研包 21.5 万 → 去发课题组群 ↗
+                                    </button>
+                                  </div>
+                                </div>
+                              </motion.div>
+                            )}
+
+                            {weiReplied && (
+                              <motion.div
+                                key="reply-wei"
+                                initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: -4 }}
+                                transition={SPRING_LAYOUT}
+                                className="flex items-start gap-2.5 rounded-xl border border-zinc-200/90 bg-zinc-50/85 p-3 text-xs"
+                              >
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-[11px] font-bold text-white shadow-sm">
+                                  巍
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-semibold text-zinc-950">
+                                      工程组 · 魏巍{' '}
+                                      <span className="font-normal text-zinc-400">
+                                        17:56 企微回执
+                                      </span>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => focusAndScrollToCard('a-tang')}
+                                      className="tactile-btn text-[11px] font-semibold text-zinc-900 underline"
+                                    >
+                                      查看唐沐样数据交付卡 ↗
+                                    </button>
+                                  </div>
+                                  <p className="mt-0.5 text-zinc-600">
+                                    “明白实验场景了！展会机新版固件确认支持硬件曝光微秒时间戳，25fps 无烧字样片和 6 帧 CSV 已挂进附件，12/28 那周样机已替你锁档。”
+                                  </p>
+                                </div>
+                              </motion.div>
+                            )}
+
+                            {rdReplied && (
+                              <motion.div
+                                key="reply-rd"
+                                initial={{ opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -4 }}
+                                transition={SPRING_LAYOUT}
+                                className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/60 px-3 py-2 text-xs text-zinc-600"
+                              >
+                                <span>
+                                  <strong className="text-zinc-900">工具研发组回执：</strong>S2 小夹爪严禁触碰水库拦污栅旧绳缠绕物（防脐带缆挂死），一期保持清杂留空、仅做抵近观察。
+                                </span>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      </SmoothExpand>
+
+                      {/* 最近一次语音/文件/新随记分诊回执 */}
+                      <SmoothExpand show={Boolean(recentReceipt)}>
+                        {recentReceipt && (
+                          <div className="mt-3.5 rounded-xl border border-emerald-200 bg-emerald-50/45 p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold text-zinc-950">
-                                工程组 · 魏巍 <span className="font-normal text-zinc-400">17:56 企微回执</span>
+                                ✓ {recentReceipt.title}
                               </span>
                               <button
                                 type="button"
-                                onClick={() => focusAndScrollToCard('a-tang')}
-                                className="text-[11px] font-semibold text-zinc-900 underline"
+                                onClick={() => setRecentReceipt(null)}
+                                className="text-[11px] text-zinc-400 hover:text-zinc-800"
                               >
-                                查看唐沐样数据交付卡 ↗
+                                收起
                               </button>
                             </div>
-                            <p className="mt-0.5 text-zinc-600">
-                              “明白实验场景了！展会机新版固件确认支持硬件曝光微秒时间戳，25fps 无烧字样片和 6 帧 CSV 已挂进附件，12/28 那周样机已替你锁档。”
-                            </p>
+                            <ul className="mt-1.5 space-y-1 text-[11.5px] text-zinc-700">
+                              {recentReceipt.steps.map((s, idx) => (
+                                <li key={idx} className="flex items-start gap-1.5">
+                                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                  <span>{s}</span>
+                                </li>
+                              ))}
+                            </ul>
+                            {recentReceipt.showCalendarJump && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCompanionTab('calendar');
+                                  setMobileSheetOpen(true);
+                                }}
+                                className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-zinc-950 underline lg:hidden"
+                              >
+                                查看已更新排班周历 →
+                              </button>
+                            )}
                           </div>
-                        </div>
-                      )}
+                        )}
+                      </SmoothExpand>
+                    </motion.section>
 
-                      {rdReplied && (
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/60 px-3 py-2 text-xs text-zinc-600">
-                          <span>
-                            <strong className="text-zinc-900">工具研发组回执：</strong>S2 小夹爪严禁触碰水库拦污栅旧绳缠绕物（防脐带缆挂死），一期保持清杂留空、仅做抵近观察。
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* 最近一次语音/文件/新随记分诊回执 */}
-                  {recentReceipt && (
-                    <div className="mt-3.5 rounded-xl border border-emerald-200 bg-emerald-50/45 p-3 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-zinc-950">✓ {recentReceipt.title}</span>
-                        <button
-                          type="button"
-                          onClick={() => setRecentReceipt(null)}
-                          className="text-[11px] text-zinc-400 hover:text-zinc-800"
+                    {/* 扁平同级四顺位与已办妥队列：所有卡片在同一父容器下作为直接兄弟节点渲染，跨顺位解锁与办结归档全程保持单实例真实 FLIP 弹簧滑行，零重复 ID 与零滑块碰撞 */}
+                    <div aria-label="智能分诊队列" className="space-y-2.5">
+                      {groupedPendingTiers.flatMap((group, gIdx) => [
+                        <motion.div
+                          layout="position"
+                          transition={SPRING_LAYOUT}
+                          key={`hdr-${group.tier}`}
+                          className={`px-1 ${gIdx > 0 ? 'pt-3' : ''}`}
                         >
-                          收起
-                        </button>
-                      </div>
-                      <ul className="mt-1.5 space-y-1 text-[11.5px] text-zinc-700">
-                        {recentReceipt.steps.map((s, idx) => (
-                          <li key={idx} className="flex items-start gap-1.5">
-                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                            <span>{s}</span>
-                          </li>
-                        ))}
-                      </ul>
-                      {recentReceipt.showCalendarJump && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCompanionTab('calendar');
-                            setMobileSheetOpen(true);
-                          }}
-                          className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-zinc-950 underline lg:hidden"
+                          <h3 className="text-xs font-semibold tracking-tight text-zinc-900">
+                            {group.meta.heading}
+                          </h3>
+                          <p className="text-[11.5px] text-zinc-400">{group.meta.sub}</p>
+                        </motion.div>,
+                        ...group.items.map((entry) => (
+                          <TriageInlineCard
+                            key={entry.id}
+                            id={entry.id}
+                            tier={entry.tier}
+                            isCustomFreeform={entry.isFreeform}
+                            freeformEngine={entry.freeformTask?.engineUsed}
+                            projectTag={entry.projectTag}
+                            title={entry.title}
+                            deadline={entry.deadline}
+                            whyRankedHere={entry.whyRankedHere}
+                            personaBrief={entry.personaBrief}
+                            redlineCount={entry.redlineCount}
+                            justUnlocked={Boolean(justUnlockedIds[entry.id])}
+                            status={entry.status}
+                            expanded={expandedId === entry.id}
+                            onToggleExpand={() =>
+                              setExpandedId((prev) => (prev === entry.id ? null : entry.id))
+                            }
+                            keyEvidence={entry.keyEvidence}
+                            onSelectEvidence={handleSelectEvidence}
+                            waitingColleagueHint={entry.waitingColleagueHint}
+                            onQuickFireColleague={
+                              entry.status === 'waiting_colleague'
+                                ? handleQuickFireYanOnly
+                                : undefined
+                            }
+                            xrayEnabled={architectureXray}
+                            xrayInfo={entry.xrayInfo}
+                          >
+                            {renderEntryBody(entry)}
+                          </TriageInlineCard>
+                        )),
+                      ])}
+
+                      {doneEntries.length > 0 && (
+                        <motion.div
+                          layout="position"
+                          transition={SPRING_LAYOUT}
+                          key="hdr-done"
+                          className="px-1 pt-3 text-xs font-semibold text-zinc-400"
                         >
-                          查看已更新排班周历 →
-                        </button>
+                          ✓ 今日已办妥（<RollingCounter value={doneEntries.length} /> 项 · 点击可复查或撤回）
+                        </motion.div>
                       )}
-                    </div>
-                  )}
-                </section>
 
-                {/* 分组清晰、极简留白的四顺位待办队列 */}
-                {groupedPendingTiers.map((group) => (
-                  <section key={group.tier} className="space-y-2.5">
-                    <div className="px-1">
-                      <h3 className="text-xs font-semibold tracking-tight text-zinc-900">
-                        {group.meta.heading}
-                      </h3>
-                      <p className="text-[11.5px] text-zinc-400">{group.meta.sub}</p>
-                    </div>
-
-                    <div className="space-y-2">
-                      {group.items.map((entry) => (
+                      {doneEntries.map((entry) => (
                         <TriageInlineCard
                           key={entry.id}
                           id={entry.id}
@@ -1875,17 +2074,13 @@ export default function App() {
                           whyRankedHere={entry.whyRankedHere}
                           personaBrief={entry.personaBrief}
                           redlineCount={entry.redlineCount}
-                          status={entry.status}
+                          status="done"
                           expanded={expandedId === entry.id}
                           onToggleExpand={() =>
                             setExpandedId((prev) => (prev === entry.id ? null : entry.id))
                           }
                           keyEvidence={entry.keyEvidence}
                           onSelectEvidence={handleSelectEvidence}
-                          waitingColleagueHint={entry.waitingColleagueHint}
-                          onQuickFireColleague={
-                            entry.status === 'waiting_colleague' ? handleQuickFireYanOnly : undefined
-                          }
                           xrayEnabled={architectureXray}
                           xrayInfo={entry.xrayInfo}
                         >
@@ -1893,209 +2088,215 @@ export default function App() {
                         </TriageInlineCard>
                       ))}
                     </div>
-                  </section>
-                ))}
 
-                {/* 已办妥归档区 */}
-                {doneEntries.length > 0 && (
-                  <section aria-label="已办妥事项" className="space-y-2 pt-2">
-                    <div className="px-1 text-xs font-semibold text-zinc-400">
-                      ✓ 今日已办妥（{doneEntries.length} 项 · 点击可复查或撤回）
-                    </div>
-                    {doneEntries.map((entry) => (
-                      <TriageInlineCard
-                        key={entry.id}
-                        id={entry.id}
-                        tier={entry.tier}
-                        isCustomFreeform={entry.isFreeform}
-                        freeformEngine={entry.freeformTask?.engineUsed}
-                        projectTag={entry.projectTag}
-                        title={entry.title}
-                        deadline={entry.deadline}
-                        whyRankedHere={entry.whyRankedHere}
-                        personaBrief={entry.personaBrief}
-                        redlineCount={entry.redlineCount}
-                        status="done"
-                        expanded={expandedId === entry.id}
-                        onToggleExpand={() =>
-                          setExpandedId((prev) => (prev === entry.id ? null : entry.id))
-                        }
-                        keyEvidence={entry.keyEvidence}
-                        onSelectEvidence={handleSelectEvidence}
-                        xrayEnabled={architectureXray}
-                        xrayInfo={entry.xrayInfo}
-                      >
-                        {renderEntryBody(entry)}
-                      </TriageInlineCard>
-                    ))}
-                  </section>
-                )}
-
-                {/* 底部清爽收尾：自动挡掉的 2 场空跑行程 & 三案 CRM 泡沫纠偏写回 */}
-                <section className="space-y-3 rounded-2xl border border-zinc-200/85 bg-white p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold text-zinc-900">
-                      已自动替你省下的 2 场白跑外勤 & 三案 CRM 旧卡纠偏
-                    </h3>
-                    <span className="text-[11px] text-zinc-400">点原话脚标核对依据</span>
-                  </div>
-
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="rounded-xl bg-zinc-50/80 p-3 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-emerald-800">
-                          ✓ 免跑省半天 · 12/24 周四上午
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectEvidence(EVIDENCE_INDEX.wxQiu2)}
-                          className="font-mono text-[10.5px] text-zinc-500 hover:text-zinc-950"
-                        >
-                          微信 17:10 ↗
-                        </button>
+                    {/* 底部清爽收尾：自动挡掉的 2 场空跑行程 & 三案 CRM 泡沫纠偏写回 */}
+                    <motion.section
+                      layout="position"
+                      transition={SPRING_LAYOUT}
+                      className="surface-card space-y-3 rounded-2xl p-4 sm:p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-xs font-semibold text-zinc-900">
+                          已自动替你省下的 2 场白跑外勤 & 三案 CRM 旧卡纠偏
+                        </h3>
+                        <span className="text-[11px] text-zinc-400">点原话脚标核对依据</span>
                       </div>
-                      <p className="mt-1 font-medium text-zinc-900">砚湖水库交接班短会无需前往</p>
-                    </div>
 
-                    <div className="rounded-xl bg-zinc-50/80 p-3 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-emerald-800">
-                          ✓ 已拦盲目进场 · 北洄河望桐桥
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectEvidence(SCENE_B_EVIDENCE.tr2_0038)}
-                          className="font-mono text-[10.5px] text-zinc-500 hover:text-zinc-950"
-                        >
-                          录音 00:38 ↗
-                        </button>
-                      </div>
-                      <p className="mt-1 font-medium text-zinc-900">叫停未批先进场，先交 1 页白牌样例</p>
-                    </div>
-                  </div>
-
-                  <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-200/75">
-                    {CASE_ORDER.map((cid) => {
-                      const bundle = CASE_BUNDLES[cid];
-                      const diffs =
-                        cid === 'sceneC' ? cCrmDiffs : cid === 'sceneB' ? bCrmDiffs : aCrmDiffs;
-                      const synced = crmSyncedMap[cid];
-                      const isOpen = expandedCrmCase === cid;
-
-                      return (
-                        <div key={cid} className="px-3.5 py-2.5 text-xs">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="rounded-xl bg-zinc-50/85 p-3 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-emerald-800">
+                              ✓ 免跑省半天 · 12/24 周四上午
+                            </span>
                             <button
                               type="button"
-                              onClick={() => setExpandedCrmCase(isOpen ? null : cid)}
-                              className="inline-flex items-center gap-1.5 text-left font-medium text-zinc-800 hover:text-zinc-950"
+                              onClick={() => handleSelectEvidence(EVIDENCE_INDEX.wxQiu2)}
+                              className="font-mono text-[10.5px] text-zinc-500 hover:text-zinc-950"
                             >
-                              <span>{bundle.avatarEmoji}</span>
-                              <span className="font-semibold">{bundle.shortTitle}</span>
-                              <span className="font-mono text-[11px] text-zinc-400">
-                                {bundle.projectCode}
-                              </span>
-                              <span className="text-[11px] text-zinc-400">
-                                · 纠偏 {diffs.length} 项
-                              </span>
-                              {isOpen ? (
-                                <ChevronUp className="h-3.5 w-3.5 text-zinc-400" />
-                              ) : (
-                                <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const next = !synced;
-                                setCrmSyncedMap((p) => ({ ...p, [cid]: next }));
-                                showToast(
-                                  next
-                                    ? `已将 ${bundle.projectCode} 纠偏实况写回 CRM`
-                                    : '已撤回项目卡更新',
-                                );
-                              }}
-                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                                synced
-                                  ? 'bg-emerald-100 text-emerald-900'
-                                  : 'bg-zinc-900 text-white hover:bg-zinc-800'
-                              }`}
-                            >
-                              {synced && <Check className="h-3 w-3" />}
-                              {synced ? '已写回 CRM' : '更新项目卡'}
+                              微信 17:10 ↗
                             </button>
                           </div>
-
-                          {isOpen && (
-                            <div className="mt-2 space-y-2 border-t border-zinc-100 pt-2">
-                              {diffs.map((d) => (
-                                <div key={d.field} className="rounded-lg bg-zinc-50 p-2">
-                                  <div className="flex items-center justify-between">
-                                    <span className="font-semibold text-zinc-800">{d.field}</span>
-                                    {d.evidence && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleSelectEvidence(d.evidence!)}
-                                        className="inline-flex items-center gap-0.5 font-mono text-[10.5px] text-zinc-500 hover:text-zinc-950"
-                                      >
-                                        {d.evidence.label}
-                                        <ArrowUpRight className="h-2.5 w-2.5" />
-                                      </button>
-                                    )}
-                                  </div>
-                                  <p className="mt-0.5 text-[11px] text-zinc-400 line-through">
-                                    旧卡：{d.before}
-                                  </p>
-                                  <p className="mt-0.5 text-[11.5px] text-zinc-900">
-                                    真相：{d.after}
-                                  </p>
-                                </div>
-                              ))}
-                            </div>
-                          )}
+                          <p className="mt-1 font-medium text-zinc-900">
+                            砚湖水库交接班短会无需前往
+                          </p>
                         </div>
-                      );
-                    })}
+
+                        <div className="rounded-xl bg-zinc-50/85 p-3 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-emerald-800">
+                              ✓ 已拦盲目进场 · 北洄河望桐桥
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectEvidence(SCENE_B_EVIDENCE.tr2_0038)}
+                              className="font-mono text-[10.5px] text-zinc-500 hover:text-zinc-950"
+                            >
+                              录音 00:38 ↗
+                            </button>
+                          </div>
+                          <p className="mt-1 font-medium text-zinc-900">
+                            叫停未批先进场，先交 1 页白牌样例
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-200/75">
+                        {CASE_ORDER.map((cid) => {
+                          const bundle = CASE_BUNDLES[cid];
+                          const diffs =
+                            cid === 'sceneC'
+                              ? cCrmDiffs
+                              : cid === 'sceneB'
+                                ? bCrmDiffs
+                                : aCrmDiffs;
+                          const synced = crmSyncedMap[cid];
+                          const isOpen = expandedCrmCase === cid;
+
+                          return (
+                            <div key={cid} className="px-3.5 py-2.5 text-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedCrmCase(isOpen ? null : cid)}
+                                  className="inline-flex items-center gap-1.5 text-left font-medium text-zinc-800 hover:text-zinc-950"
+                                >
+                                  <span>{bundle.avatarEmoji}</span>
+                                  <span className="font-semibold">{bundle.shortTitle}</span>
+                                  <span className="font-mono text-[11px] text-zinc-400">
+                                    {bundle.projectCode}
+                                  </span>
+                                  <span className="text-[11px] text-zinc-400">
+                                    · 纠偏 {diffs.length} 项
+                                  </span>
+                                  <ChevronDown
+                                    className={`h-3.5 w-3.5 text-zinc-400 transition-transform duration-200 ${
+                                      isOpen ? 'rotate-180 text-zinc-700' : 'rotate-0'
+                                    }`}
+                                  />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = !synced;
+                                    setCrmSyncedMap((p) => ({ ...p, [cid]: next }));
+                                    showToast(
+                                      next
+                                        ? `已将 ${bundle.projectCode} 纠偏实况写回 CRM`
+                                        : '已撤回项目卡更新',
+                                    );
+                                  }}
+                                  className={`tactile-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                                    synced
+                                      ? 'bg-emerald-100 text-emerald-900'
+                                      : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                                  }`}
+                                >
+                                  {synced && <Check className="h-3 w-3" />}
+                                  {synced ? '已写回 CRM' : '更新项目卡'}
+                                </button>
+                              </div>
+
+                              <SmoothExpand show={isOpen}>
+                                <div className="mt-2 space-y-2 border-t border-zinc-100 pt-2">
+                                  {diffs.map((d) => (
+                                    <div key={d.field} className="rounded-lg bg-zinc-50 p-2">
+                                      <div className="flex items-center justify-between">
+                                        <span className="font-semibold text-zinc-800">
+                                          {d.field}
+                                        </span>
+                                        {d.evidence && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleSelectEvidence(d.evidence!)}
+                                            className="inline-flex items-center gap-0.5 font-mono text-[10.5px] text-zinc-500 hover:text-zinc-950"
+                                          >
+                                            {d.evidence.label}
+                                            <ArrowUpRight className="h-2.5 w-2.5" />
+                                          </button>
+                                        )}
+                                      </div>
+                                      <p className="mt-0.5 text-[11px] text-zinc-400 line-through">
+                                        旧卡：{d.before}
+                                      </p>
+                                      <p className="mt-0.5 text-[11.5px] text-zinc-900">
+                                        真相：{d.after}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </SmoothExpand>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </motion.section>
                   </div>
-                </section>
-              </div>
-            </main>
+                </LayoutGroup>
+              </main>
 
-            {/* 桌面端常驻右侧双泳道周历与录音原材 */}
-            {isDesktopLg && (
-              <aside
-                aria-label="排班周历与四源原材档案"
-                className="h-[calc(100dvh-3.5rem)] w-[440px] shrink-0 border-l border-zinc-200/75 bg-white xl:w-[490px]"
-              >
-                {renderCompanionPane()}
-              </aside>
-            )}
-          </div>
-        )}
+              {/* 桌面端常驻右侧双泳道周历与录音原材 */}
+              {isDesktopLg && (
+                <aside
+                  aria-label="排班周历与四源原材档案"
+                  className="h-[calc(100dvh-3.5rem)] w-[440px] shrink-0 border-l border-zinc-200/75 bg-white xl:w-[490px]"
+                >
+                  {renderCompanionPane(false)}
+                </aside>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* 移动端（或开场舞台看原件时）单实例 Bottom Sheet */}
-        {(!isDesktopLg || stage === 'chaos_intro') && mobileSheetOpen && (
-          <div
-            onClick={() => setMobileSheetOpen(false)}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[1px]"
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="排班周历与录音原材抽屉"
-              onClick={(e) => e.stopPropagation()}
-              className="flex h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl"
+        {/* 移动端（或开场舞台看原件时）支持手指竖向跟手拖拽收起的 iOS 级半屏 Sheet */}
+        <AnimatePresence>
+          {(!isDesktopLg || stage === 'chaos_intro') && mobileSheetOpen && (
+            <motion.div
+              key="mobile-sheet-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setMobileSheetOpen(false)}
+              className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[1.5px]"
             >
-              <div className="flex justify-center pt-2">
-                <span className="h-1.5 w-10 rounded-full bg-zinc-300" />
-              </div>
-              <div className="min-h-0 flex-1">{renderCompanionPane()}</div>
-            </div>
-          </div>
-        )}
+              <motion.div
+                key="mobile-sheet-panel"
+                initial={{ y: '100%' }}
+                animate={{ y: 0 }}
+                exit={{ y: '100%' }}
+                transition={SPRING_SHEET}
+                drag="y"
+                dragControls={sheetDragControls}
+                dragListener={false}
+                dragConstraints={{ top: 0 }}
+                dragElastic={{ top: 0.04, bottom: 0 }}
+                dragSnapToOrigin
+                onDragEnd={(_, info) => {
+                  if (info.offset.y > 95 || info.velocity.y > 420) {
+                    setMobileSheetOpen(false);
+                  }
+                }}
+                role="dialog"
+                aria-modal="true"
+                aria-label="排班周历与录音原材抽屉"
+                onClick={(e) => e.stopPropagation()}
+                className="flex h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl"
+              >
+                <div
+                  onPointerDown={(e) => sheetDragControls.start(e)}
+                  style={{ touchAction: 'none' }}
+                  className="flex cursor-grab justify-center pt-2.5 pb-1 active:cursor-grabbing"
+                >
+                  <span className="h-1.5 w-11 rounded-full bg-zinc-300" />
+                </div>
+                <div className="min-h-0 flex-1">{renderCompanionPane(true)}</div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* 独立剥离的面试评审官悬浮控制台（不污染林可工作界面，同时一键触达填 Key / 架构透视 / 设计复盘） */}
+        {/* 独立剥离的面试评审官悬浮控制台 */}
         <ReviewerFloatingPod
           hasApiKey={hasApiKey}
           modelName={llmConfig.model}
@@ -2116,16 +2317,26 @@ export default function App() {
           }}
         />
 
-        {toastMsg && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="pointer-events-none fixed bottom-16 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-2xl bg-zinc-950 px-4 py-2.5 text-xs font-medium text-white shadow-xl"
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-            <span>{toastMsg}</span>
-          </div>
-        )}
+        {/* 物理弹簧进退场 Toast（外层静态居中防 Framer Motion 内联 transform 覆盖 -translate-x-1/2） */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-16 z-50 flex justify-center px-4 print:hidden">
+          <AnimatePresence>
+            {toastMsg && (
+              <motion.div
+                key={toastMsg}
+                initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                transition={SPRING_MODAL}
+                role="status"
+                aria-live="polite"
+                className="flex w-max max-w-full items-center gap-2 rounded-2xl bg-zinc-950/95 px-4 py-2.5 text-xs font-medium text-white shadow-xl backdrop-blur"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span>{toastMsg}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         <MultimodalDropModal
           open={dropModalOpen}
@@ -2162,6 +2373,6 @@ export default function App() {
           }}
         />
       </div>
-    </>
+    </MotionConfig>
   );
 }

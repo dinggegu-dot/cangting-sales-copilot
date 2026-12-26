@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   FileSpreadsheet,
   FileText,
@@ -16,6 +17,8 @@ import type {
   SourceType,
   TranscriptSegment,
 } from '../types/copilot';
+import { SlidingTabButton } from '../ui/MotionPrimitives';
+import { getPreferredScrollBehavior } from '../ui/motionTokens';
 
 interface RawDossierCanvasProps {
   activeCaseId: ProjectCaseId;
@@ -109,8 +112,8 @@ export function RawDossierDrawer({
       const el = containerRef.current?.querySelector<HTMLElement>(
         `#source-anchor-${highlightedTargetId}`,
       );
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 50);
+      el?.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'center' });
+    }, 45);
     return () => window.clearTimeout(timer);
   }, [activeCaseId, activeSource, highlightedTargetId]);
 
@@ -153,27 +156,25 @@ export function RawDossierDrawer({
       {/* 顶部案件切换与 4 源切换 */}
       <div className="space-y-2 border-b border-zinc-100 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1">
+          <div className="inline-flex gap-1 rounded-xl bg-zinc-100 p-1">
             {CASE_ORDER.map((cid) => {
               const b = CASE_BUNDLES[cid];
               const selected = cid === activeCaseId;
               return (
-                <button
+                <SlidingTabButton
                   key={cid}
-                  type="button"
+                  active={selected}
                   onClick={() => {
                     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                     setSpeakingSegId(null);
                     onSelectCaseId(cid);
                   }}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                    selected
-                      ? 'bg-zinc-900 text-white'
-                      : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                  }`}
+                  layoutGroupId="dossier-case-pill"
+                  variant="dark"
+                  className="!py-1"
                 >
                   {b.shortTitle}
-                </button>
+                </SlidingTabButton>
               );
             })}
           </div>
@@ -184,28 +185,34 @@ export function RawDossierDrawer({
           )}
         </div>
 
-        <div role="tablist" className="grid grid-cols-4 gap-1 rounded-xl bg-zinc-100/80 p-1">
+        <div role="tablist" className="grid grid-cols-4 gap-1 rounded-xl bg-zinc-100/90 p-1">
           {SOURCE_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeSource === tab.key;
             return (
-              <button
+              <SlidingTabButton
                 key={tab.key}
-                type="button"
                 role="tab"
-                aria-selected={active}
+                ariaSelected={active}
+                active={active}
                 onClick={() => onSelectSource(tab.key)}
-                className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium transition-all ${
-                  active ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-600 hover:text-zinc-900'
-                }`}
+                layoutGroupId="dossier-source-pill"
+                variant="white"
               >
                 <Icon className="h-3.5 w-3.5" />
                 {tab.label}
-              </button>
+              </SlidingTabButton>
             );
           })}
         </div>
       </div>
+
+      <motion.div
+        key={`${activeCaseId}-${activeSource}`}
+        initial={{ opacity: 0.35, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+      >
 
       {/* 录音时间轴 + 冲突打点 + 语音试听 */}
       {activeSource === 'transcript' && (
@@ -464,6 +471,7 @@ export function RawDossierDrawer({
           })}
         </div>
       )}
+      </motion.div>
     </div>
   );
 }

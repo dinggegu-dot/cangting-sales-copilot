@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
+import { SPRING_SHEET } from '../ui/motionTokens';
 
 interface DesignDrawerProps {
   open: boolean;
@@ -8,21 +10,25 @@ interface DesignDrawerProps {
 
 export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) {
-      wasOpenRef.current = false;
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        prevFocusRef.current?.focus?.();
+      }
       return;
     }
-    const prevFocus = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
-      closeBtnRef.current?.focus();
+      prevFocusRef.current = document.activeElement as HTMLElement | null;
+      window.requestAnimationFrame(() => closeBtnRef.current?.focus());
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -32,24 +38,33 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = prevOverflow;
-      prevFocus?.focus?.();
     };
   }, [open]);
 
-  if (!open) return null;
-
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-zinc-950/40 backdrop-blur-[1.5px]"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="design-drawer-title"
-        onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl"
-      >
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="design-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex justify-end bg-zinc-950/40 backdrop-blur-[1.5px]"
+        >
+          <motion.div
+            key="design-panel"
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={SPRING_SHEET}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="design-drawer-title"
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl"
+          >
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div>
             <h2 id="design-drawer-title" className="text-base font-semibold text-zinc-950">
@@ -161,7 +176,9 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
             </p>
           </section>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
   FileUp,
@@ -17,6 +18,8 @@ import {
 } from '../engine/localFileParser';
 import { BREAKING_SIGNAL_PRESETS } from '../engine/liveMutationEngine';
 import type { ProjectCaseId } from '../types/copilot';
+import { SlidingTabButton } from '../ui/MotionPrimitives';
+import { SPRING_MODAL } from '../ui/motionTokens';
 
 // Web Speech API 最小类型声明
 interface SpeechRecognitionAlternativeLike {
@@ -109,17 +112,23 @@ export function MultimodalDropModal({
     setInterimSpeech('');
   };
 
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     if (!open) {
-      wasOpenRef.current = false;
       stopListening();
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        prevFocusRef.current?.focus?.();
+      }
       return;
     }
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
+      prevFocusRef.current = document.activeElement as HTMLElement | null;
       setSpeechHint(null);
       setFileError(null);
-      closeBtnRef.current?.focus();
+      window.requestAnimationFrame(() => closeBtnRef.current?.focus());
     }
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -145,8 +154,6 @@ export function MultimodalDropModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialDroppedFile]);
-
-  if (!open) return null;
 
   const handleToggleSpeech = () => {
     if (isListening) {
@@ -233,25 +240,37 @@ export function MultimodalDropModal({
   };
 
   return (
-    <div
-      onClick={onClose}
-      onDragOver={(e) => {
-        e.preventDefault();
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setIsDragging(false);
-        void handleFileSelected(e.dataTransfer.files?.[0]);
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-[1.5px]"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="multimodal-drop-title"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl"
-      >
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="drop-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={onClose}
+          onDragOver={(e) => {
+            e.preventDefault();
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            void handleFileSelected(e.dataTransfer.files?.[0]);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-[1.5px]"
+        >
+          <motion.div
+            key="drop-modal-dialog"
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            transition={SPRING_MODAL}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="multimodal-drop-title"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl"
+          >
         {/* 头部 */}
         <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5">
           <div>
@@ -430,26 +449,26 @@ export function MultimodalDropModal({
                 手边没文件？点选下方样本一键测试：
               </span>
               <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-[11px]">
-                <button
-                  type="button"
+                <SlidingTabButton
+                  active={presetTab === 'freeform'}
                   onClick={() => setPresetTab('freeform')}
-                  className={`rounded-md px-2 py-0.5 font-medium ${
-                    presetTab === 'freeform' ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-500'
-                  }`}
+                  layoutGroupId="drop-preset-pill"
+                  variant="white"
+                  className="!px-2 !py-0.5 !text-[11px]"
                 >
-                  <Sparkles className="mr-1 inline h-2.5 w-2.5 text-amber-500" />
+                  <Sparkles className="mr-0.5 inline h-2.5 w-2.5 text-amber-500" />
                   全新客户随记
-                </button>
-                <button
-                  type="button"
+                </SlidingTabButton>
+                <SlidingTabButton
+                  active={presetTab === 'breaking'}
                   onClick={() => setPresetTab('breaking')}
-                  className={`rounded-md px-2 py-0.5 font-medium ${
-                    presetTab === 'breaking' ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-500'
-                  }`}
+                  layoutGroupId="drop-preset-pill"
+                  variant="white"
+                  className="!px-2 !py-0.5 !text-[11px]"
                 >
-                  <Radio className="mr-1 inline h-2.5 w-2.5 text-emerald-600" />
+                  <Radio className="mr-0.5 inline h-2.5 w-2.5 text-emerald-600" />
                   三案突发新微信
-                </button>
+                </SlidingTabButton>
               </div>
             </div>
 
@@ -522,7 +541,9 @@ export function MultimodalDropModal({
             )}
           </button>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

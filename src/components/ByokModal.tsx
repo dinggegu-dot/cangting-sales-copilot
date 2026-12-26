@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
   Code2,
@@ -14,6 +15,8 @@ import {
   type LlmConfig,
 } from '../ai/llmClient';
 import { EXTRACTION_JSON_SCHEMA, EXTRACTION_SYSTEM_PROMPT } from '../ai/prompts';
+import { SlidingTabButton } from '../ui/MotionPrimitives';
+import { SPRING_MODAL } from '../ui/motionTokens';
 
 interface ByokModalProps {
   open: boolean;
@@ -28,22 +31,26 @@ export function ByokModal({ open, onClose, config, onSaveConfig }: ByokModalProp
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) {
-      wasOpenRef.current = false;
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        prevFocusRef.current?.focus?.();
+      }
       return;
     }
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
+      prevFocusRef.current = document.activeElement as HTMLElement | null;
       setDraftConfig(config);
       setTestResult(null);
-      closeBtnRef.current?.focus();
+      window.requestAnimationFrame(() => closeBtnRef.current?.focus());
     }
-    const prevFocus = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
@@ -54,13 +61,8 @@ export function ByokModal({ open, onClose, config, onSaveConfig }: ByokModalProp
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = prevOverflow;
-      if (!wasOpenRef.current) {
-        prevFocus?.focus?.();
-      }
     };
   }, [open, config]);
-
-  if (!open) return null;
 
   const handleTestConnection = async () => {
     if (!draftConfig.apiKey.trim()) {
@@ -91,17 +93,29 @@ export function ByokModal({ open, onClose, config, onSaveConfig }: ByokModalProp
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-[1.5px]"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="byok-modal-title"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl"
-      >
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="byok-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-[1.5px]"
+        >
+          <motion.div
+            key="byok-dialog"
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            transition={SPRING_MODAL}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="byok-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl"
+          >
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5">
           <div>
             <h2 id="byok-modal-title" className="text-sm font-semibold text-zinc-950">
@@ -122,31 +136,25 @@ export function ByokModal({ open, onClose, config, onSaveConfig }: ByokModalProp
           </button>
         </div>
 
-        <div className="flex gap-2 border-b border-zinc-100 bg-zinc-50/80 px-5 py-2">
-          <button
-            type="button"
+        <div className="flex gap-1.5 border-b border-zinc-100 bg-zinc-100/70 px-5 py-2">
+          <SlidingTabButton
+            active={viewMode === 'byok'}
             onClick={() => setViewMode('byok')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-              viewMode === 'byok'
-                ? 'bg-white text-zinc-950 shadow-sm ring-1 ring-zinc-200'
-                : 'text-zinc-600 hover:text-zinc-900'
-            }`}
+            layoutGroupId="byok-tab-pill"
+            variant="white"
           >
             <KeyRound className="h-3.5 w-3.5" />
             安全接入 API Key（纯内存直连）
-          </button>
-          <button
-            type="button"
+          </SlidingTabButton>
+          <SlidingTabButton
+            active={viewMode === 'prompt'}
             onClick={() => setViewMode('prompt')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-              viewMode === 'prompt'
-                ? 'bg-white text-zinc-950 shadow-sm ring-1 ring-zinc-200'
-                : 'text-zinc-600 hover:text-zinc-900'
-            }`}
+            layoutGroupId="byok-tab-pill"
+            variant="white"
           >
             <Code2 className="h-3.5 w-3.5" />
             查看多源对齐 Prompt & JSON Schema
-          </button>
+          </SlidingTabButton>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 text-xs">
@@ -319,7 +327,9 @@ export function ByokModal({ open, onClose, config, onSaveConfig }: ByokModalProp
             </div>
           )}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  ChevronUp,
   Cpu,
   Flame,
   UserCheck,
@@ -11,6 +11,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { EvidenceRef, TriageTier } from '../types/copilot';
+import { SmoothExpand } from '../ui/MotionPrimitives';
+import { EASE_ACCORDION, SPRING_LAYOUT } from '../ui/motionTokens';
 
 export interface ArchitectureXrayInfo {
   triageFormula: string;
@@ -36,6 +38,7 @@ interface TriageInlineCardProps {
   whyRankedHere: string;
   personaBrief: RolePersonaBrief;
   redlineCount: number;
+  justUnlocked?: boolean;
   status: 'done' | 'blocked_taboo' | 'waiting_colleague' | 'ready';
   expanded: boolean;
   onToggleExpand: () => void;
@@ -67,6 +70,7 @@ export function TriageInlineCard({
   whyRankedHere,
   personaBrief,
   redlineCount,
+  justUnlocked = false,
   status,
   expanded,
   onToggleExpand,
@@ -114,63 +118,95 @@ export function TriageInlineCard({
   };
 
   return (
-    <article
+    <motion.article
+      layout="position"
+      transition={SPRING_LAYOUT}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.98 }}
       id={`triage-card-${id}`}
-      className={`overflow-hidden rounded-2xl border bg-white transition-all ${
+      className={`overflow-hidden rounded-2xl ${
         expanded
-          ? 'border-zinc-900 shadow-[0_8px_30px_rgba(0,0,0,0.06)]'
+          ? 'surface-card-elevated'
           : status === 'done'
-            ? 'border-zinc-200/60 bg-zinc-50/50 opacity-75 hover:opacity-100'
-            : 'border-zinc-200/85 hover:border-zinc-300'
+            ? 'surface-card bg-zinc-50/65 opacity-78 hover:opacity-100'
+            : justUnlocked
+              ? 'surface-card ring-2 ring-emerald-400/70'
+              : 'surface-card hover:border-zinc-300/95'
       }`}
     >
-      {/* 极简呼吸感折叠行：去掉杂乱彩色胶囊堆砌，只保留[状态点 + 清晰动作标题 + 对象身份 & 时间窗] */}
+      {/* 极简呼吸感折叠行：微压阻尼 + 旋转箭头 + 状态点丝滑形变 */}
       <button
         type="button"
         aria-expanded={expanded}
         onClick={onToggleExpand}
-        className="flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/60 sm:px-5"
+        className="group flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/65 active:bg-zinc-100/50 sm:px-5"
       >
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          {status === 'done' ? (
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
-              <Check className="h-3 w-3" />
-            </span>
-          ) : (
-            <span
-              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                status === 'blocked_taboo'
-                  ? 'bg-rose-500 ring-4 ring-rose-100'
-                  : status === 'waiting_colleague'
-                    ? 'bg-zinc-300'
-                    : tier === 'fire_first'
-                      ? 'bg-amber-500'
-                      : tier === 'quick_win'
-                        ? 'bg-sky-500'
-                        : 'bg-zinc-900'
-              }`}
-            />
-          )}
+          <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {status === 'done' ? (
+                <motion.span
+                  key="done-check"
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.4, opacity: 0 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                  className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm"
+                >
+                  <Check className="h-3 w-3 stroke-[2.5]" />
+                </motion.span>
+              ) : (
+                <motion.span
+                  key={`dot-${status}-${tier}`}
+                  initial={{ scale: 0.6, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.6, opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className={`h-2.5 w-2.5 rounded-full transition-colors ${
+                    status === 'blocked_taboo'
+                      ? 'bg-rose-500 ring-4 ring-rose-100'
+                      : status === 'waiting_colleague'
+                        ? 'bg-zinc-300'
+                        : tier === 'fire_first'
+                          ? 'bg-amber-500 ring-4 ring-amber-100/70'
+                          : tier === 'quick_win'
+                            ? 'bg-sky-500'
+                            : 'bg-zinc-900'
+                  }`}
+                />
+              )}
+            </AnimatePresence>
+          </div>
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p
-                className={`truncate text-[14px] font-semibold ${
+                className={`truncate text-[14px] font-semibold tracking-tight transition-colors ${
                   status === 'done' ? 'text-zinc-400 line-through' : 'text-zinc-950'
                 }`}
               >
                 {title}
               </p>
               {isCustomFreeform && (
-                <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                   {freeformEngine === 'deepseek_live' ? 'DeepSeek 实时新单' : '新丢入实测'}
                 </span>
+              )}
+              {justUnlocked && status !== 'done' && (
+                <motion.span
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900"
+                >
+                  ✓ 核价刚解锁
+                </motion.span>
               )}
             </div>
 
             {status !== 'done' && (
               <p className="mt-0.5 truncate text-xs text-zinc-500">
-                <span>{projectTag}</span>
+                <span className="font-medium text-zinc-700">{projectTag}</span>
                 <span className="mx-1.5 text-zinc-300">·</span>
                 <span>{whyRankedHere}</span>
               </p>
@@ -184,7 +220,7 @@ export function TriageInlineCard({
           )}
           {redlineCount > 0 && status !== 'done' && (
             <span
-              className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
+              className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
                 status === 'blocked_taboo'
                   ? 'bg-rose-100 text-rose-800'
                   : 'bg-zinc-100 text-zinc-600'
@@ -193,125 +229,146 @@ export function TriageInlineCard({
               {redlineCount} 红线
             </span>
           )}
-          {expanded ? (
-            <ChevronUp className="h-4 w-4 text-zinc-500" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-zinc-400" />
-          )}
+          <ChevronDown
+            className={`h-4 w-4 text-zinc-400 transition-transform duration-200 ease-out group-hover:text-zinc-700 ${
+              expanded ? 'rotate-180 text-zinc-800' : 'rotate-0'
+            }`}
+          />
         </div>
       </button>
 
-      {/* 就地展开态：人物立场与分寸名片（2秒看懂谁是谁、为什么不能踩雷） + 成品画布 */}
-      {expanded && (
-        <div className="border-t border-zinc-100 px-4 pt-3.5 pb-4 sm:px-5">
-          {/* 1. 前置阻塞快捷点火提示（当本卡正等商务闫姐回音时） */}
-          {status === 'waiting_colleague' && waitingColleagueHint && onQuickFireColleague && (
-            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-xs text-amber-950">
-              <span>
-                <strong>⏸ 等内部核价回音：</strong>
-                {waitingColleagueHint}
-              </span>
-              <button
-                type="button"
-                onClick={onQuickFireColleague}
-                className="inline-flex items-center gap-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-zinc-800"
+      {/* 可随时中途打断反转的无跳变手风琴展开体 */}
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            key="card-expanded-body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={EASE_ACCORDION}
+            className="overflow-hidden"
+          >
+            <div className="border-t border-zinc-100 px-4 pt-3.5 pb-4 sm:px-5">
+              {/* 1. 前置阻塞快捷点火提示 */}
+              <SmoothExpand
+                show={
+                  status === 'waiting_colleague' &&
+                  Boolean(waitingColleagueHint) &&
+                  Boolean(onQuickFireColleague)
+                }
               >
-                <Flame className="h-3 w-3 text-amber-400" />
-                先一键向闫姐发核价（10秒拿回底价解锁）
-              </button>
-            </div>
-          )}
+                <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-xs text-amber-950">
+                  <span>
+                    <strong>⏸ 等内部核价回音：</strong>
+                    {waitingColleagueHint}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onQuickFireColleague}
+                    className="tactile-btn inline-flex items-center gap-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-zinc-800"
+                  >
+                    <Flame className="h-3 w-3 text-amber-400" />
+                    先一键向闫姐发核价（10秒拿回底价解锁）
+                  </button>
+                </div>
+              </SmoothExpand>
 
-          {/* 2. 人物关系与沟通分寸名片（无需背熟 5000 字材料也能一秒看懂人情世故） */}
-          <div className="mb-3.5 rounded-xl border border-zinc-200/80 bg-zinc-50/80 p-3 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <UserCheck className="h-3.5 w-3.5 text-zinc-600" />
-                <span className="font-semibold text-zinc-950">{personaBrief.who}</span>
-                <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
-                    ROLE_TAG_STYLE[personaBrief.roleTag]
-                  }`}
-                >
-                  {personaBrief.roleTag}
-                </span>
-              </div>
-
-              {keyEvidence && (
-                <div className="flex items-center gap-1.5">
-                  {canSpeak && (
-                    <button
-                      type="button"
-                      onClick={() => handleSpeakQuote(keyEvidence.quote)}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                        speaking
-                          ? 'border-zinc-900 bg-zinc-900 text-white'
-                          : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
+              {/* 2. 人物关系与沟通分寸名片 */}
+              <div className="mb-3.5 rounded-xl border border-zinc-200/80 bg-zinc-50/80 p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <UserCheck className="h-3.5 w-3.5 text-zinc-600" />
+                    <span className="font-semibold text-zinc-950">{personaBrief.who}</span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
+                        ROLE_TAG_STYLE[personaBrief.roleTag]
                       }`}
                     >
-                      {speaking ? (
-                        <>
-                          <VolumeX className="h-3 w-3" />
-                          停止
-                        </>
-                      ) : (
-                        <>
-                          <Volume2 className="h-3 w-3" />
-                          听原话
-                        </>
+                      {personaBrief.roleTag}
+                    </span>
+                  </div>
+
+                  {keyEvidence && (
+                    <div className="flex items-center gap-1.5">
+                      {canSpeak && (
+                        <button
+                          type="button"
+                          onClick={() => handleSpeakQuote(keyEvidence.quote)}
+                          className={`tactile-btn inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium ${
+                            speaking
+                              ? 'border-zinc-900 bg-zinc-900 text-white'
+                              : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
+                          }`}
+                        >
+                          {speaking ? (
+                            <>
+                              <VolumeX className="h-3 w-3" />
+                              停止
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="h-3 w-3" />
+                              听原话
+                            </>
+                          )}
+                        </button>
                       )}
-                    </button>
+
+                      {onSelectEvidence && !isCustomFreeform && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectEvidence(keyEvidence)}
+                          className="tactile-btn inline-flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
+                        >
+                          {keyEvidence.label}
+                          <ArrowUpRight className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   )}
-
-                  {onSelectEvidence && !isCustomFreeform && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectEvidence(keyEvidence)}
-                      className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
-                    >
-                      {keyEvidence.label}
-                      <ArrowUpRight className="h-3 w-3" />
-                    </button>
-                  )}
                 </div>
-              )}
-            </div>
 
-            <p className="mt-1.5 leading-relaxed text-zinc-600">{personaBrief.stanceAndTaboo}</p>
-          </div>
-
-          {/* 3. 面试官架构 X 光透视条（仅在评审悬浮舱开启[架构透视]时呈现） */}
-          {xrayEnabled && (
-            <div className="mb-3.5 space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-[11px] leading-relaxed text-zinc-200">
-              <div className="flex items-center gap-1.5 font-semibold text-emerald-400">
-                <Cpu className="h-3.5 w-3.5" />
-                <span>架构 X 光透视（Code × LLM Workflow × 受控 Agent × 人工闸门分工）</span>
+                <p className="mt-1.5 leading-relaxed text-zinc-600">
+                  {personaBrief.stanceAndTaboo}
+                </p>
               </div>
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                <div>
-                  <span className="font-semibold text-amber-300">[分诊排序算法] </span>
-                  <span>{xrayInfo.triageFormula}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-sky-300">[AI 语义/Agent 层] </span>
-                  <span>{xrayInfo.aiLayer}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-rose-300">[100% 确定性 Code 护栏] </span>
-                  <span>{xrayInfo.codeGuardLayer}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-emerald-300">[Human-in-the-Loop 边界] </span>
-                  <span>{xrayInfo.humanGate}</span>
-                </div>
-              </div>
-            </div>
-          )}
 
-          {/* 4. 实际成品画布 */}
-          {children}
-        </div>
-      )}
-    </article>
+              {/* 3. 面试官架构 X 光透视条（丝滑高度展开） */}
+              <SmoothExpand show={xrayEnabled}>
+                <div className="mb-3.5 space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-[11px] leading-relaxed text-zinc-200">
+                  <div className="flex items-center gap-1.5 font-semibold text-emerald-400">
+                    <Cpu className="h-3.5 w-3.5" />
+                    <span>架构 X 光透视（Code × LLM Workflow × 受控 Agent × 人工闸门分工）</span>
+                  </div>
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    <div>
+                      <span className="font-semibold text-amber-300">[分诊排序算法] </span>
+                      <span>{xrayInfo.triageFormula}</span>
+                    </div>
+                    <div>
+                      <span className="font-semibold text-sky-300">[AI 语义/Agent 层] </span>
+                      <span>{xrayInfo.aiLayer}</span>
+                    </div>
+                    <div>
+                      <span className="font-semibold text-rose-300">[100% 确定性 Code 护栏] </span>
+                      <span>{xrayInfo.codeGuardLayer}</span>
+                    </div>
+                    <div>
+                      <span className="font-semibold text-emerald-300">
+                        [Human-in-the-Loop 边界]{' '}
+                      </span>
+                      <span>{xrayInfo.humanGate}</span>
+                    </div>
+                  </div>
+                </div>
+              </SmoothExpand>
+
+              {/* 4. 实际成品画布 */}
+              {children}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.article>
   );
 }

@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Copy, Download, Eye, FileCode2 } from 'lucide-react';
 import {
   LAB_PYTHON_VERIFY_SNIPPET,
   LAB_TIMESTAMP_CSV_CONTENT,
   LAB_TIMESTAMP_CSV_FILENAME,
 } from '../engine/liveMutationEngine';
+import { SlidingTabButton } from '../ui/MotionPrimitives';
 
 interface LabCsvArtifactBoxProps {
   onToast: (msg: string) => void;
@@ -47,28 +49,24 @@ export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
             技术方案直观对照：为什么采用「无 OSD 纯净流 + 独立帧时间戳表」？
           </span>
           <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-[11px]">
-            <button
-              type="button"
+            <SlidingTabButton
+              active={feedMode === 'clean_dual'}
               onClick={() => setFeedMode('clean_dual')}
-              className={`rounded-md px-2 py-1 font-medium transition-all ${
-                feedMode === 'clean_dual'
-                  ? 'bg-white text-zinc-900 shadow-sm'
-                  : 'text-zinc-500 hover:text-zinc-900'
-              }`}
+              layoutGroupId="lab-feed-pill"
+              variant="white"
+              className="!px-2 !py-1 !text-[11px]"
             >
               沧汀纯净双流（推荐）
-            </button>
-            <button
-              type="button"
+            </SlidingTabButton>
+            <SlidingTabButton
+              active={feedMode === 'osd_blocked'}
               onClick={() => setFeedMode('osd_blocked')}
-              className={`rounded-md px-2 py-1 font-medium transition-all ${
-                feedMode === 'osd_blocked'
-                  ? 'bg-rose-600 text-white shadow-sm'
-                  : 'text-zinc-500 hover:text-zinc-900'
-              }`}
+              layoutGroupId="lab-feed-pill"
+              variant="danger"
+              className="!px-2 !py-1 !text-[11px]"
             >
               原痛点：烧字挡标定板
-            </button>
+            </SlidingTabButton>
           </div>
         </div>
 
@@ -118,15 +116,34 @@ export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
           </div>
 
           <div className="flex flex-col justify-center text-xs leading-relaxed text-zinc-700">
-            {feedMode === 'clean_dual' ? (
-              <p>
-                <strong className="text-zinc-900">画面零遮挡 + 微秒时间戳精确对齐：</strong>关闭视频流 OSD 字符叠加，保留完整水池放板特征供算法训练；每一帧（如 <code className="rounded bg-zinc-100 px-1 font-mono text-[11px]">frame_seq=10040</code>）通过下方独立 CSV 的硬件曝光时刻 <code className="rounded bg-zinc-100 px-1 font-mono text-[11px]">1765865240120000 us</code> 与唐沐的惯导（IMU）及水听器精准同步。
-              </p>
-            ) : (
-              <p className="text-rose-900">
-                <strong>唐沐 01:22 原话痛点复现：</strong>“我要这个钟，但不是要印在画上！” 传统固件把时钟和深度直接烧进右下角像素，会遮挡水下标定板角点并污染视觉训练集。
-              </p>
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={feedMode}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {feedMode === 'clean_dual' ? (
+                  <p>
+                    <strong className="text-zinc-900">画面零遮挡 + 微秒时间戳精确对齐：</strong>
+                    关闭视频流 OSD 字符叠加，保留完整水池放板特征供算法训练；每一帧（如{' '}
+                    <code className="rounded bg-zinc-100 px-1 font-mono text-[11px]">
+                      frame_seq=10040
+                    </code>
+                    ）通过下方独立 CSV 的硬件曝光时刻{' '}
+                    <code className="rounded bg-zinc-100 px-1 font-mono text-[11px]">
+                      1765865240120000 us
+                    </code>{' '}
+                    与唐沐的惯导（IMU）及水听器精准同步。
+                  </p>
+                ) : (
+                  <p className="text-rose-900">
+                    <strong>唐沐 01:22 原话痛点复现：</strong>“我要这个钟，但不是要印在画上！” 传统固件把时钟和深度直接烧进右下角像素，会遮挡水下标定板角点并污染视觉训练集。
+                  </p>
+                )}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </div>

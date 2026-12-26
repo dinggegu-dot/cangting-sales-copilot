@@ -1,4 +1,6 @@
+import { motion } from 'framer-motion';
 import { ArrowUpRight, Check, Cpu, Sparkles, User } from 'lucide-react';
+import { SPRING_LAYOUT } from '../ui/motionTokens';
 import { SCENE_A_EVIDENCE } from '../data/sceneA';
 import { SCENE_B_EVIDENCE } from '../data/sceneB';
 import { EVIDENCE_INDEX } from '../data/sceneC';
@@ -208,9 +210,13 @@ export function DualLaneCalendarCanvas({
     const isConfirmed = ev.scheduleConfirmId ? Boolean(confirmedSchedules[ev.scheduleConfirmId]) : false;
 
     return (
-      <div
+      <motion.div
+        layout="position"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={SPRING_LAYOUT}
         key={ev.id}
-        className={`group rounded-xl border p-2.5 text-left transition-all ${
+        className={`group rounded-xl border p-2.5 text-left transition-colors ${
           isFreed
             ? 'border-dashed border-zinc-300 bg-zinc-50/70'
             : isCustom
@@ -284,7 +290,7 @@ export function DualLaneCalendarCanvas({
             </button>
           )}
         </div>
-      </div>
+      </motion.div>
     );
   };
 

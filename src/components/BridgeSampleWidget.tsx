@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertOctagon,
   ArrowUpRight,
@@ -17,6 +18,8 @@ import type {
   EvidenceRef,
   GuardrailRuleResult,
 } from '../types/copilot';
+import { SlidingTabButton, SmoothExpand } from '../ui/MotionPrimitives';
+import { EASE_ACCORDION, getPreferredScrollBehavior } from '../ui/motionTokens';
 
 interface BridgeSampleWidgetProps {
   config: BridgeSampleConfig;
@@ -70,45 +73,40 @@ export function BridgeSampleWidget({
         </span>
       </div>
 
-      {/* 版式与白牌红线实验控制栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-100/80 p-1.5">
+      {/* 版式与白牌红线实验控制栏（共享滑块 Sliding Pill） */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-100/90 p-1.5">
         <div className="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
+          <SlidingTabButton
+            active={!isClipped}
             onClick={() => onChangeConfig({ ...config, orientationMode: 'landscape_fixed' })}
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all ${
-              !isClipped
-                ? 'bg-white text-zinc-900 shadow-sm'
-                : 'text-zinc-600 hover:text-zinc-900'
-            }`}
+            layoutGroupId="bridge-orient-pill"
+            variant="white"
           >
             A4 横版自适应（7列完整）
-          </button>
-          <button
-            type="button"
+          </SlidingTabButton>
+          <SlidingTabButton
+            active={isClipped}
             onClick={() => onChangeConfig({ ...config, orientationMode: 'portrait_clipped' })}
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all ${
-              isClipped
-                ? 'bg-rose-600 text-white shadow-sm'
-                : 'text-zinc-500 hover:text-zinc-900'
-            }`}
+            layoutGroupId="bridge-orient-pill"
+            variant="danger"
           >
             对比原故障：A4 竖版（裁第7列）
-          </button>
+          </SlidingTabButton>
         </div>
 
         <button
           type="button"
           onClick={() => setShowLabControls((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-white"
+          className="tactile-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-white"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
           {showLabControls ? '收起红线开关' : '测试白牌/盖章红线'}
         </button>
       </div>
 
-      {showLabControls && (
-        <div className="flex flex-wrap gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs">
+      <SmoothExpand show={showLabControls} className="!mt-0">
+        <div className="pt-2.5">
+          <div className="flex flex-wrap gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs">
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-zinc-800">
             <input
               type="checkbox"
@@ -138,16 +136,22 @@ export function BridgeSampleWidget({
             />
             试踩雷：混写“Ⅲ类病害结论”
           </label>
+          </div>
         </div>
-      )}
+      </SmoothExpand>
 
-      {failures.length > 0 && (
-        <div className="space-y-1.5">
-          {failures.map((f) => (
-            <div
-              key={f.ruleId}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-950"
-            >
+      <AnimatePresence initial={false}>
+        {failures.map((f) => (
+          <motion.div
+            key={f.ruleId}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={EASE_ACCORDION}
+            className="!mt-0 overflow-hidden"
+          >
+            <div className="pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/75 px-3 py-2 text-xs text-rose-950">
               <span className="flex items-center gap-1.5">
                 <AlertOctagon className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                 <span>
@@ -163,10 +167,11 @@ export function BridgeSampleWidget({
                 {f.evidence.label}
                 <ArrowUpRight className="h-3 w-3" />
               </button>
+              </div>
             </div>
-          ))}
-        </div>
-      )}
+          </motion.div>
+        ))}
+      </AnimatePresence>
 
       {/* 仿真 A4 纸面画布 */}
       <div className="rounded-2xl border border-zinc-200 bg-zinc-100/75 p-3">
@@ -246,7 +251,7 @@ export function BridgeSampleWidget({
                             setActiveFrameIdx(idx);
                             window.setTimeout(() => {
                               framePreviewRef.current?.scrollIntoView({
-                                behavior: 'smooth',
+                                behavior: getPreferredScrollBehavior(),
                                 block: 'nearest',
                               });
                             }, 40);
@@ -284,73 +289,134 @@ export function BridgeSampleWidget({
             </table>
           </div>
 
-          {/* 袁工痛点闭环：点索引时间码秒级跳到对应桥墩视频帧（彻底解决“去年7号8号墩照片分不清”） */}
-          {activeRow && (
-            <div
-              ref={framePreviewRef}
-              className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-zinc-100"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2 text-[11px]">
-                <div className="flex items-center gap-1.5 font-mono">
-                  <Film className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="font-semibold text-white">
-                    视频秒级回跳定位 · {activeRow.rawFileName}
-                  </span>
-                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                    @ {activeRow.videoTimestamp}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveFrameIdx(null)}
-                  className="inline-flex items-center gap-0.5 text-[10.5px] text-zinc-400 hover:text-white"
-                >
-                  收起帧画面
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-
-              <div className="mt-2.5 grid gap-3 sm:grid-cols-[190px_1fr]">
-                {/* 水下桩基模拟定位帧 SVG */}
-                <div className="relative overflow-hidden rounded-lg border border-zinc-800 bg-gradient-to-b from-cyan-950 via-slate-900 to-zinc-950 p-2.5">
-                  <svg viewBox="0 0 200 110" className="h-24 w-full" role="img" aria-label="水下桥墩视频定位帧示意">
-                    <defs>
-                      <pattern id="sonarGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-                        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(56,189,248,0.14)" strokeWidth="0.8" />
-                      </pattern>
-                    </defs>
-                    <rect width="200" height="110" fill="url(#sonarGrid)" />
-                    {/* 桥墩承台与桩柱轮廓 */}
-                    <rect x="64" y="10" width="72" height="20" rx="2" fill="rgba(148,163,184,0.32)" stroke="rgba(226,232,240,0.65)" strokeWidth="1.2" />
-                    <rect x="76" y="30" width="48" height="72" fill="rgba(100,116,139,0.35)" stroke="rgba(56,189,248,0.75)" strokeWidth="1.2" />
-                    {/* 局部表面冲刷纹理标记框 */}
-                    <rect x="82" y="54" width="34" height="18" rx="2" fill="none" stroke="#34d399" strokeWidth="1.4" strokeDasharray="3 2" />
-                    <line x1="100" y1="45" x2="100" y2="80" stroke="rgba(52,211,153,0.4)" strokeWidth="0.8" />
-                    <text x="8" y="16" fill="#7dd3fc" fontSize="9" fontFamily="monospace">
-                      PIER: {activeRow.pierNo}
-                    </text>
-                    <text x="8" y="102" fill="#a7f3d0" fontSize="8.5" fontFamily="monospace">
-                      TC {activeRow.videoTimestamp}
-                    </text>
-                  </svg>
-                </div>
-
-                <div className="flex flex-col justify-between text-xs">
-                  <div className="space-y-1">
-                    <p className="font-semibold text-white">
-                      点位锚定：{activeRow.bridgeName} · {activeRow.pierNo}（{activeRow.orientation}）
-                    </p>
-                    <p className="text-[11px] leading-relaxed text-zinc-300">
-                      客观观测记录：{config.includeDefectGradeConclusion ? '⚠️ 违规混入病害评定结论' : activeRow.fieldNote}
-                    </p>
+          {/* 袁工痛点闭环：点索引时间码秒级丝滑跳到对应桥墩视频帧 */}
+          <SmoothExpand show={Boolean(activeRow)}>
+            {activeRow && (
+              <div
+                ref={framePreviewRef}
+                className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-zinc-100"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2 text-[11px]">
+                  <div className="flex items-center gap-1.5 font-mono">
+                    <Film className="h-3.5 w-3.5 text-emerald-400" />
+                    <span className="font-semibold text-white">
+                      视频秒级回跳定位 · {activeRow.rawFileName}
+                    </span>
+                    <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                      @ {activeRow.videoTimestamp}
+                    </span>
                   </div>
-                  <p className="mt-2 rounded-lg bg-zinc-900/90 px-2.5 py-1.5 text-[10.5px] text-zinc-400">
-                    对应袁工要求 & 林可便签（“点目录直跳视频那几秒”）：平面图第 17 页上下游翻转已校准，彻底杜绝去年 P07 / P08 照片混淆。
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveFrameIdx(null)}
+                    className="tactile-btn inline-flex items-center gap-0.5 text-[10.5px] text-zinc-400 hover:text-white"
+                  >
+                    收起帧画面
+                    <X className="h-3 w-3" />
+                  </button>
                 </div>
+
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={activeRow.videoTimestamp}
+                    initial={{ opacity: 0, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -5 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="mt-2.5 grid gap-3 sm:grid-cols-[190px_1fr]"
+                  >
+                    <div className="relative overflow-hidden rounded-lg border border-zinc-800 bg-gradient-to-b from-cyan-950 via-slate-900 to-zinc-950 p-2.5">
+                      <svg
+                        viewBox="0 0 200 110"
+                        className="h-24 w-full"
+                        role="img"
+                        aria-label="水下桥墩视频定位帧示意"
+                      >
+                        <defs>
+                          <pattern
+                            id="sonarGrid"
+                            width="20"
+                            height="20"
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <path
+                              d="M 20 0 L 0 0 0 20"
+                              fill="none"
+                              stroke="rgba(56,189,248,0.14)"
+                              strokeWidth="0.8"
+                            />
+                          </pattern>
+                        </defs>
+                        <rect width="200" height="110" fill="url(#sonarGrid)" />
+                        <rect
+                          x="64"
+                          y="10"
+                          width="72"
+                          height="20"
+                          rx="2"
+                          fill="rgba(148,163,184,0.32)"
+                          stroke="rgba(226,232,240,0.65)"
+                          strokeWidth="1.2"
+                        />
+                        <rect
+                          x="76"
+                          y="30"
+                          width="48"
+                          height="72"
+                          fill="rgba(100,116,139,0.35)"
+                          stroke="rgba(56,189,248,0.75)"
+                          strokeWidth="1.2"
+                        />
+                        <rect
+                          x="82"
+                          y="54"
+                          width="34"
+                          height="18"
+                          rx="2"
+                          fill="none"
+                          stroke="#34d399"
+                          strokeWidth="1.4"
+                          strokeDasharray="3 2"
+                        />
+                        <line
+                          x1="100"
+                          y1="45"
+                          x2="100"
+                          y2="80"
+                          stroke="rgba(52,211,153,0.4)"
+                          strokeWidth="0.8"
+                        />
+                        <text x="8" y="16" fill="#7dd3fc" fontSize="9" fontFamily="monospace">
+                          PIER: {activeRow.pierNo}
+                        </text>
+                        <text x="8" y="102" fill="#a7f3d0" fontSize="8.5" fontFamily="monospace">
+                          TC {activeRow.videoTimestamp}
+                        </text>
+                      </svg>
+                    </div>
+
+                    <div className="flex flex-col justify-between text-xs">
+                      <div className="space-y-1">
+                        <p className="font-semibold text-white">
+                          点位锚定：{activeRow.bridgeName} · {activeRow.pierNo}（
+                          {activeRow.orientation}）
+                        </p>
+                        <p className="text-[11px] leading-relaxed text-zinc-300">
+                          客观观测记录：
+                          {config.includeDefectGradeConclusion
+                            ? '⚠️ 违规混入病害评定结论'
+                            : activeRow.fieldNote}
+                        </p>
+                      </div>
+                      <p className="mt-2 rounded-lg bg-zinc-900/90 px-2.5 py-1.5 text-[10.5px] text-zinc-400">
+                        对应袁工要求 & 林可便签（“点目录直跳视频那几秒”）：平面图第 17 页上下游翻转已校准，彻底杜绝去年 P07 / P08 照片混淆。
+                      </p>
+                    </div>
+                  </motion.div>
+                </AnimatePresence>
               </div>
-            </div>
-          )}
+            )}
+          </SmoothExpand>
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   Check,
@@ -10,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { ProjectCaseId, SourceType } from '../types/copilot';
+import { EASE_STAGE, SPRING_LAYOUT } from '../ui/motionTokens';
 
 interface ChaosToOrderStageProps {
   onCompleteTransform: () => void;
@@ -116,7 +118,13 @@ export function ChaosToOrderStage({
   const isTransforming = stepIdx >= 0;
 
   return (
-    <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col justify-center px-4 pt-8 pb-24 sm:px-8">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={EASE_STAGE}
+      className="flex min-h-[calc(100dvh-3.5rem)] flex-col justify-center px-4 pt-8 pb-24 sm:px-8"
+    >
       <div className="mx-auto w-full max-w-4xl space-y-7">
         {/* 情境抬头：一秒代入林可 12/22 17:48 车内处境 */}
         <div className="space-y-2.5">
@@ -134,12 +142,16 @@ export function ChaosToOrderStage({
           </p>
         </div>
 
-        {/* 三摊原始现场乱麻卡片（Before 态势：一眼看懂旧卡幻想 vs 现场真话） */}
+        {/* 三摊原始现场乱麻卡片（Before 态势：级联浮现 + 微悬停浮起质感） */}
         <div className="grid gap-3.5 md:grid-cols-3">
-          {RAW_CHAOS_CARDS.map((card) => (
-            <div
+          {RAW_CHAOS_CARDS.map((card, idx) => (
+            <motion.div
               key={card.caseId}
-              className="flex flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-all hover:border-zinc-300"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: idx * 0.055, ease: [0.22, 1, 0.36, 1] }}
+              whileHover={{ y: -2 }}
+              className="surface-card flex flex-col justify-between rounded-2xl p-4 hover:border-zinc-300/95"
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -176,17 +188,23 @@ export function ChaosToOrderStage({
                   </button>
                 ))}
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
 
-        {/* 1.1 秒蜕变进度动画 或 一键启动主操作栏 */}
-        {isTransforming ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="space-y-2.5 rounded-2xl border border-zinc-900 bg-zinc-950 p-5 text-xs text-zinc-200 shadow-xl"
-          >
+        {/* 1.1 秒蜕变进度动画 或 一键启动主操作栏（丝滑切换） */}
+        <AnimatePresence mode="wait" initial={false}>
+          {isTransforming ? (
+            <motion.div
+              key="transforming-bar"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={SPRING_LAYOUT}
+              role="status"
+              aria-live="polite"
+              className="space-y-2.5 rounded-2xl border border-zinc-900 bg-zinc-950 p-5 text-xs text-zinc-200 shadow-xl"
+            >
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <span className="h-2 w-2 animate-ping rounded-full bg-emerald-400" />
               <span>小汐正在交叉核对 12 份原材并编排分诊顺序…</span>
@@ -214,40 +232,48 @@ export function ChaosToOrderStage({
                 );
               })}
             </div>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setStepIdx(0)}
-                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-zinc-950 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-zinc-800 active:scale-[0.985]"
-              >
-                <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
-                交给小汐：把 12 份碎片理成最优出牌序
-                <ArrowRight className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenMultimodalDrop}
-                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-2.5 text-xs font-semibold text-zinc-800 transition-colors hover:border-zinc-300 hover:bg-white"
-              >
-                <Upload className="h-3.5 w-3.5 text-zinc-600" />
-                直接语音口述 / 拖入 .docx 或 .xlsx 自由实测
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={onSkipInstant}
-              className="text-xs font-medium text-zinc-500 underline decoration-zinc-300 underline-offset-4 hover:text-zinc-900"
+            </motion.div>
+          ) : (
+            <motion.div
+              key="action-bar"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={EASE_STAGE}
+              className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4"
             >
-              跳过动画，直达分诊台
-            </button>
-          </div>
-        )}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setStepIdx(0)}
+                  className="tactile-btn inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-zinc-950 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-zinc-800"
+                >
+                  <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
+                  交给小汐：把 12 份碎片理成最优出牌序
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenMultimodalDrop}
+                  className="tactile-btn inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-2.5 text-xs font-semibold text-zinc-800 hover:border-zinc-300 hover:bg-white"
+                >
+                  <Upload className="h-3.5 w-3.5 text-zinc-600" />
+                  直接语音口述 / 拖入 .docx 或 .xlsx 自由实测
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={onSkipInstant}
+                className="tactile-btn text-xs font-medium text-zinc-500 underline decoration-zinc-300 underline-offset-4 hover:text-zinc-900"
+              >
+                跳过动画，直达分诊台
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-    </div>
+    </motion.div>
   );
 }
