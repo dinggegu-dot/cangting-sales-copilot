@@ -33,6 +33,11 @@ import {
   parseFreeformSalesChaosLocally,
 } from '../freeformTriageEngine';
 import {
+  extractDocxXmlText,
+  extractXlsxXmlText,
+  parseSalesFileBuffer,
+} from '../localFileParser';
+import {
   checkBridgeHeQuoteGuardrails,
   checkBridgeSampleGuardrails,
   checkHeReservoirGuardrails,
@@ -401,5 +406,181 @@ describe('v4 全景智能分诊、对内点火接力与动态红线实时编译�
     expect(validateSecureBaseUrl('http://localhost:11434/v1')).toBe('http://localhost:11434/v1');
     expect(() => validateSecureBaseUrl('http://api.deepseek.com/v1')).toThrow();
     expect(() => validateSecureBaseUrl('api.deepseek.com/v1')).toThrow();
+  });
+});
+
+/**
+ * 构造最小合法 PKZIP 归档（Method 0 Stored）用于纯前端二进制 .docx / .xlsx 解包实测
+ */
+function buildMinimalZipBuffer(files: Array<{ name: string; content: string }>): ArrayBuffer {
+  const enc = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const cdParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const nameBytes = enc.encode(f.name);
+    const dataBytes = enc.encode(f.content);
+
+    const lh = new Uint8Array(30 + nameBytes.length + dataBytes.length);
+    const lhv = new DataView(lh.buffer);
+    lhv.setUint32(0, 0x04034b50, true);
+    lhv.setUint16(4, 20, true);
+    lhv.setUint16(8, 0, true); // stored
+    lhv.setUint32(18, dataBytes.length, true);
+    lhv.setUint32(22, dataBytes.length, true);
+    lhv.setUint16(26, nameBytes.length, true);
+    lh.set(nameBytes, 30);
+    lh.set(dataBytes, 30 + nameBytes.length);
+    localParts.push(lh);
+
+    const cd = new Uint8Array(46 + nameBytes.length);
+    const cdv = new DataView(cd.buffer);
+    cdv.setUint32(0, 0x02014b50, true);
+    cdv.setUint16(4, 20, true);
+    cdv.setUint16(6, 20, true);
+    cdv.setUint16(10, 0, true);
+    cdv.setUint32(20, dataBytes.length, true);
+    cdv.setUint32(24, dataBytes.length, true);
+    cdv.setUint16(28, nameBytes.length, true);
+    cdv.setUint32(42, offset, true);
+    cd.set(nameBytes, 46);
+    cdParts.push(cd);
+
+    offset += lh.length;
+  }
+
+  const cdSize = cdParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+
+  const total = offset + cdSize + eocd.length;
+  const out = new Uint8Array(total);
+  let ptr = 0;
+  for (const p of [...localParts, ...cdParts, eocd]) {
+    out.set(p, ptr);
+    ptr += p.length;
+  }
+  return out.buffer;
+}
+
+describe('v5 纯浏览器本地真文件（.docx / .xlsx / .txt）零上传解包引擎', () => {
+  it('准确解析真实 .docx OOXML 二进制流并可直接送入动态红线编译器', async () => {
+    const docXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:body>
+          <w:p><w:r><w:t>刚见完南海深水港刘主任，明天下午3点前发巡查方案。</w:t></w:r></w:p>
+          <w:p><w:r><w:t>千万别提上次脐带缆磨损的事，价格也先别写。</w:t></w:r></w:p>
+        </w:body>
+      </w:document>`;
+    expect(extractDocxXmlText(docXml)).toContain('千万别提上次脐带缆磨损的事');
+
+    const docxBuf = buildMinimalZipBuffer([{ name: 'word/document.xml', content: docXml }]);
+    const parsed = await parseSalesFileBuffer('南海深水港拜访转写.docx', docxBuf);
+    expect(parsed.fileTypeLabel).toBe('Word 转写/文档 (.docx)');
+    expect(parsed.extractedText).toContain('刘主任');
+
+    const triaged = parseFreeformSalesChaosLocally(parsed.extractedText);
+    expect(triaged.dynamicRedlines.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('准确解析真实 .xlsx OOXML 共享字符串与工作表单元格（含自闭合空单元格、拼音注音节点与多表数值排序）', async () => {
+    const sharedXml = `<sst>
+      <si><t>桥名</t><rPh sb="0" eb="2"><t>QIAO MING</t></rPh></si>
+      <si><t>桥墩编号</t></si>
+      <si><t>望桐桥</t></si>
+      <si><t>P07</t></si>
+      <si><t>现场备注</t></si>
+    </sst>`;
+    // 模拟真实 Excel 带样式的自闭合空单元格 <c r="C2" s="1"/> 后接非空单元格 <c r="D2" t="s"><v>4</v></c>
+    const sheet2Xml = `<worksheet><sheetData>
+      <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>
+      <row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c><c r="C2" s="1"/><c r="D2" t="s"><v>4</v></c></row>
+    </sheetData></worksheet>`;
+    const extracted = extractXlsxXmlText(sheet2Xml, sharedXml);
+    expect(extracted).not.toContain('QIAO MING');
+    expect(extracted).toContain('望桐桥\tP07\t\t现场备注');
+
+    const xlsxBuf = buildMinimalZipBuffer([
+      { name: 'xl/sharedStrings.xml', content: sharedXml },
+      { name: 'xl/worksheets/sheet1.xml', content: '<worksheet><sheetData><row r="1"><c r="A1" s="1"/></row></sheetData></worksheet>' },
+      { name: 'xl/worksheets/sheet2.xml', content: sheet2Xml },
+    ]);
+    const parsed = await parseSalesFileBuffer('望桐桥巡查影像索引.xlsx', xlsxBuf);
+    expect(parsed.fileTypeLabel).toBe('Excel 表格 (.xlsx)');
+    expect(parsed.extractedText).toContain('现场备注');
+    expect(parsed.matchedBuiltinCase).toBe('sceneB');
+  });
+
+  it('支持标准 Deflate (Method 8) 压缩的真实 .docx 二进制流解压读取', async () => {
+    const xml = `<w:document><w:body><w:p><w:r><w:t>砚湖水库运行中心邱主任现场转写：十六万没听过，整套片子不能往外发。</w:t></w:r></w:p></w:body></w:document>`;
+    const rawBytes = new TextEncoder().encode(xml);
+    const cs = new CompressionStream('deflate-raw');
+    const writer = cs.writable.getWriter();
+    void writer.write(rawBytes);
+    void writer.close();
+    const reader = cs.readable.getReader();
+    const chunks: Uint8Array[] = [];
+    let len = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        len += value.byteLength;
+      }
+    }
+    const deflated = new Uint8Array(len);
+    let pos = 0;
+    for (const c of chunks) {
+      deflated.set(c, pos);
+      pos += c.byteLength;
+    }
+
+    const nameBytes = new TextEncoder().encode('word/document.xml');
+    const lh = new Uint8Array(30 + nameBytes.length + deflated.length);
+    const lhv = new DataView(lh.buffer);
+    lhv.setUint32(0, 0x04034b50, true);
+    lhv.setUint16(4, 20, true);
+    lhv.setUint16(8, 8, true); // Method 8 Deflate
+    lhv.setUint32(18, deflated.length, true);
+    lhv.setUint32(22, rawBytes.length, true);
+    lhv.setUint16(26, nameBytes.length, true);
+    lh.set(nameBytes, 30);
+    lh.set(deflated, 30 + nameBytes.length);
+
+    const cd = new Uint8Array(46 + nameBytes.length);
+    const cdv = new DataView(cd.buffer);
+    cdv.setUint32(0, 0x02014b50, true);
+    cdv.setUint16(4, 20, true);
+    cdv.setUint16(6, 20, true);
+    cdv.setUint16(10, 8, true);
+    cdv.setUint32(20, deflated.length, true);
+    cdv.setUint32(24, rawBytes.length, true);
+    cdv.setUint16(28, nameBytes.length, true);
+    cdv.setUint32(42, 0, true);
+    cd.set(nameBytes, 46);
+
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, 1, true);
+    ev.setUint16(10, 1, true);
+    ev.setUint32(12, cd.length, true);
+    ev.setUint32(16, lh.length, true);
+
+    const zip = new Uint8Array(lh.length + cd.length + eocd.length);
+    zip.set(lh, 0);
+    zip.set(cd, lh.length);
+    zip.set(eocd, lh.length + cd.length);
+
+    const res = await parseSalesFileBuffer('备忘录自动转写__砚湖.docx', zip.buffer);
+    expect(res.matchedBuiltinCase).toBe('sceneC');
+    expect(res.extractedText).toContain('十六万没听过');
   });
 });
