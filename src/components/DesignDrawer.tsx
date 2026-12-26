@@ -152,11 +152,12 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
 
           <section className="space-y-1.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
             <h3 className="text-sm font-semibold text-zinc-950">
-              4. 真实迭代案例：我如何判断并三次升级 AI 方案？
+              4. 真实迭代案例：我如何判断并四次升级 AI 方案？
             </h3>
             <p>
-              <strong>v1 → v2/v3（推翻平铺后台大表单）：</strong>推翻 AI 初版高压迫感的单场景双栏审查表单，打通三案咬合排班；<br />
-              <strong>v3 → v4（从多面板工作台升维到多急事智能分诊与活接力）：</strong>针对“同天多件急事撞车怎么办”与“跨部门核价卡壳”真实痛点，将被动点选材料包升级为<strong>按阻塞链排序的全景分诊队列（先抓下班前内部点火 → 再秒清催办 PDF → 再定神核发高红线甲方件）</strong>，并加入免配/DeepSeek 双引擎任意新随记动态红线编译。
+              <strong>v1 → v3（推翻平铺后台大表单）：</strong>推翻 AI 初版高压迫感的单场景双栏审查表单，打通三案咬合排班；<br />
+              <strong>v3 → v4（多急事智能分诊与动态红线编译）：</strong>针对“同天多件急事撞车”痛点，建立按职场阻塞链排序的全景四顺位分诊队列与自由文本动态红线编译器；<br />
+              <strong>v4 → v5（5秒因果开场、剥离评审悬浮舱与真语音/Word/Excel本地解包）：</strong>冷启动审视发现直接平铺 9 张卡缺少“混乱→秩序”见证感且评审说明干扰业务视野，遂打造「三摊乱麻→一键理序」开场舞台，将填 Key 与架构透视彻底收进独立悬浮舱，并实装纯浏览器原生语音口述与 <code>.docx / .xlsx</code> 零外传本地内存解包。
             </p>
           </section>
         </div>
