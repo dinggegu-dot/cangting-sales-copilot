@@ -18,8 +18,8 @@ import type {
   EvidenceRef,
   GuardrailRuleResult,
 } from '../types/copilot';
-import { SlidingTabButton, SmoothExpand } from '../ui/MotionPrimitives';
-import { EASE_ACCORDION, getPreferredScrollBehavior } from '../ui/motionTokens';
+import { SlidingTabButton, SmoothExpand, SpringMorphContent } from '../ui/MotionPrimitives';
+import { EASE_ACCORDION, SPRING_PILL, smoothScrollToElement } from '../ui/motionTokens';
 
 interface BridgeSampleWidgetProps {
   config: BridgeSampleConfig;
@@ -50,6 +50,7 @@ export function BridgeSampleWidget({
   const isBlocked = failures.length > 0;
   const isClipped = config.orientationMode === 'portrait_clipped';
   const activeRow = activeFrameIdx !== null ? BRIDGE_P07_SAMPLE_ROWS[activeFrameIdx] : null;
+  const statusLabel = isBlocked ? `拦截 ${failures.length} 处隐患` : '7列横版完整 · 白牌合规';
 
   return (
     <div className="space-y-4">
@@ -63,13 +64,17 @@ export function BridgeSampleWidget({
             《望桐桥巡查影像索引（P07 样例）》A4 横版 PDF & 视频跳帧预览
           </h3>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-800">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors duration-200 ${
+            isBlocked ? 'bg-rose-100/80 text-rose-900' : 'bg-zinc-100 text-zinc-800'
+          }`}
+        >
           <span
-            className={`h-1.5 w-1.5 rounded-full ${
+            className={`h-1.5 w-1.5 rounded-full transition-colors ${
               isBlocked ? 'bg-rose-500' : 'bg-emerald-500'
             }`}
           />
-          {isBlocked ? `拦截 ${failures.length} 处隐患` : '7列横版完整 · 白牌合规'}
+          <SpringMorphContent stateKey={statusLabel}>{statusLabel}</SpringMorphContent>
         </span>
       </div>
 
@@ -96,8 +101,13 @@ export function BridgeSampleWidget({
 
         <button
           type="button"
+          aria-expanded={showLabControls}
           onClick={() => setShowLabControls((v) => !v)}
-          className="tactile-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-white"
+          className={`tactile-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+            showLabControls
+              ? 'bg-zinc-900 text-white shadow-sm'
+              : 'text-zinc-600 hover:bg-white hover:text-zinc-950'
+          }`}
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
           {showLabControls ? '收起红线开关' : '测试白牌/盖章红线'}
@@ -106,36 +116,64 @@ export function BridgeSampleWidget({
 
       <SmoothExpand show={showLabControls} className="!mt-0">
         <div className="pt-2.5">
-          <div className="flex flex-wrap gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-zinc-800">
-            <input
-              type="checkbox"
-              checked={config.hideCompanyLogo}
-              onChange={(e) => onChangeConfig({ ...config, hideCompanyLogo: e.target.checked })}
-              className="rounded border-zinc-300 text-zinc-900"
-            />
-            隐藏沧汀署名（白牌）
-          </label>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-zinc-800">
-            <input
-              type="checkbox"
-              checked={config.showSampleWatermark}
-              onChange={(e) => onChangeConfig({ ...config, showSampleWatermark: e.target.checked })}
-              className="rounded border-zinc-300 text-zinc-900"
-            />
-            打“样例”水印防误判进场
-          </label>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-rose-700">
-            <input
-              type="checkbox"
-              checked={config.includeDefectGradeConclusion}
-              onChange={(e) =>
-                onChangeConfig({ ...config, includeDefectGradeConclusion: e.target.checked })
+          <div className="flex flex-wrap gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs">
+            <button
+              type="button"
+              aria-pressed={config.hideCompanyLogo}
+              onClick={() =>
+                onChangeConfig({ ...config, hideCompanyLogo: !config.hideCompanyLogo })
               }
-              className="rounded border-zinc-300 text-rose-600"
-            />
-            试踩雷：混写“Ⅲ类病害结论”
-          </label>
+              className={`tactile-btn inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium ${
+                config.hideCompanyLogo
+                  ? 'border-zinc-900 bg-zinc-900 text-white shadow-sm'
+                  : 'border-rose-300 bg-rose-50 text-rose-800'
+              }`}
+            >
+              <Check
+                className={`h-3 w-3 transition-opacity ${
+                  config.hideCompanyLogo ? 'opacity-100' : 'opacity-30'
+                }`}
+              />
+              隐藏沧汀署名（白牌）
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={config.showSampleWatermark}
+              onClick={() =>
+                onChangeConfig({ ...config, showSampleWatermark: !config.showSampleWatermark })
+              }
+              className={`tactile-btn inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium ${
+                config.showSampleWatermark
+                  ? 'border-zinc-900 bg-zinc-900 text-white shadow-sm'
+                  : 'border-amber-300 bg-amber-50 text-amber-900'
+              }`}
+            >
+              <Check
+                className={`h-3 w-3 transition-opacity ${
+                  config.showSampleWatermark ? 'opacity-100' : 'opacity-30'
+                }`}
+              />
+              打“样例”水印防误判进场
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={config.includeDefectGradeConclusion}
+              onClick={() =>
+                onChangeConfig({
+                  ...config,
+                  includeDefectGradeConclusion: !config.includeDefectGradeConclusion,
+                })
+              }
+              className={`tactile-btn inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium ${
+                config.includeDefectGradeConclusion
+                  ? 'border-rose-600 bg-rose-600 text-white shadow-sm'
+                  : 'border-zinc-300 bg-white text-rose-700 hover:border-rose-300 hover:bg-rose-50/40'
+              }`}
+            >
+              试踩雷：混写“Ⅲ类病害结论”
+            </button>
           </div>
         </div>
       </SmoothExpand>
@@ -152,21 +190,21 @@ export function BridgeSampleWidget({
           >
             <div className="pt-2">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/75 px-3 py-2 text-xs text-rose-950">
-              <span className="flex items-center gap-1.5">
-                <AlertOctagon className="h-3.5 w-3.5 shrink-0 text-rose-600" />
-                <span>
-                  <strong>{f.title}：</strong>
-                  {f.rationale}
+                <span className="flex items-center gap-1.5">
+                  <AlertOctagon className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+                  <span>
+                    <strong>{f.title}：</strong>
+                    {f.rationale}
+                  </span>
                 </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => onSelectEvidence(f.evidence)}
-                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-rose-800 underline"
-              >
-                {f.evidence.label}
-                <ArrowUpRight className="h-3 w-3" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectEvidence(f.evidence)}
+                  className="group/ev inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-rose-800 underline hover:bg-rose-100/70"
+                >
+                  {f.evidence.label}
+                  <ArrowUpRight className="h-3 w-3 transition-transform duration-150 group-hover/ev:translate-x-0.5 group-hover/ev:-translate-y-0.5" />
+                </button>
               </div>
             </div>
           </motion.div>
@@ -199,7 +237,7 @@ export function BridgeSampleWidget({
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="scroll-x-pane overflow-x-auto">
             <table className="w-full min-w-[580px] border-collapse text-left text-[11px]">
               <thead>
                 <tr className="bg-zinc-50 text-zinc-700">
@@ -212,7 +250,7 @@ export function BridgeSampleWidget({
                     视频时间点（点此跳帧）
                   </th>
                   <th
-                    className={`border px-2 py-1.5 font-semibold transition-all ${
+                    className={`border px-2 py-1.5 font-semibold transition-all duration-200 ${
                       isClipped
                         ? 'border-rose-300 bg-rose-50 text-rose-400 line-through'
                         : 'border-zinc-300 bg-zinc-100/80 text-zinc-900'
@@ -228,11 +266,15 @@ export function BridgeSampleWidget({
                   return (
                     <tr
                       key={idx}
-                      className={`transition-colors ${
-                        isSelectedFrame ? 'bg-sky-50/70 text-zinc-950' : 'text-zinc-800 hover:bg-zinc-50/80'
+                      className={`transition-colors duration-150 ${
+                        isSelectedFrame
+                          ? 'bg-sky-50/75 text-zinc-950'
+                          : 'text-zinc-800 hover:bg-zinc-50/90'
                       }`}
                     >
-                      <td className="border border-zinc-200 px-2 py-1.5 font-medium">{row.bridgeName}</td>
+                      <td className="border border-zinc-200 px-2 py-1.5 font-medium">
+                        {row.bridgeName}
+                      </td>
                       <td className="border border-zinc-200 px-2 py-1.5 font-mono font-semibold">
                         {row.pierNo}
                       </td>
@@ -250,29 +292,39 @@ export function BridgeSampleWidget({
                           onClick={() => {
                             setActiveFrameIdx(idx);
                             window.setTimeout(() => {
-                              framePreviewRef.current?.scrollIntoView({
-                                behavior: getPreferredScrollBehavior(),
-                                block: 'nearest',
+                              smoothScrollToElement(framePreviewRef.current, {
+                                mode: 'comfortable',
+                                bottomMargin: 36,
                               });
-                            }, 40);
+                            }, 45);
                           }}
-                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10.5px] font-semibold transition-colors ${
+                          className={`no-tactile group/ts relative inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10.5px] font-semibold transition-colors ${
                             isSelectedFrame
-                              ? 'bg-zinc-900 text-white'
-                              : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200'
+                              ? 'text-white'
+                              : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200/85'
                           }`}
                         >
-                          <Play className="h-2.5 w-2.5 fill-current" />
-                          {row.videoTimestamp}
                           {isSelectedFrame && (
-                            <span className="ml-0.5 font-sans text-[9.5px] text-emerald-300">
-                              定位中
-                            </span>
+                            <motion.span
+                              layoutId="bridge-ts-active-pill"
+                              layoutDependency={activeFrameIdx}
+                              transition={SPRING_PILL}
+                              className="absolute inset-0 rounded-md bg-zinc-900 shadow-sm"
+                            />
                           )}
+                          <span className="relative z-10 inline-flex items-center gap-1 transition-transform duration-100 group-active/ts:scale-[0.96]">
+                            <Play className="h-2.5 w-2.5 fill-current" />
+                            {row.videoTimestamp}
+                            {isSelectedFrame && (
+                              <span className="ml-0.5 font-sans text-[9.5px] text-emerald-300">
+                                定位中
+                              </span>
+                            )}
+                          </span>
                         </button>
                       </td>
                       <td
-                        className={`border px-2 py-1.5 transition-all ${
+                        className={`border px-2 py-1.5 transition-all duration-200 ${
                           isClipped
                             ? 'border-rose-200 bg-rose-50/50 text-rose-300 opacity-40'
                             : 'border-zinc-200 bg-white text-zinc-800'
@@ -309,7 +361,7 @@ export function BridgeSampleWidget({
                   <button
                     type="button"
                     onClick={() => setActiveFrameIdx(null)}
-                    className="tactile-btn inline-flex items-center gap-0.5 text-[10.5px] text-zinc-400 hover:text-white"
+                    className="tactile-btn inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10.5px] text-zinc-400 hover:bg-zinc-800 hover:text-white"
                   >
                     收起帧画面
                     <X className="h-3 w-3" />
@@ -322,7 +374,7 @@ export function BridgeSampleWidget({
                     initial={{ opacity: 0, y: 5 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -5 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                     className="mt-2.5 grid gap-3 sm:grid-cols-[190px_1fr]"
                   >
                     <div className="relative overflow-hidden rounded-lg border border-zinc-800 bg-gradient-to-b from-cyan-950 via-slate-900 to-zinc-950 p-2.5">
@@ -422,7 +474,9 @@ export function BridgeSampleWidget({
 
       {/* 随附回执话术预览 */}
       <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 text-xs leading-relaxed text-zinc-700">
-        <span className="mb-1 block text-[11px] font-semibold text-zinc-400">随 PDF 发贺旭微信回执：</span>
+        <span className="mb-1 block text-[11px] font-semibold text-zinc-400">
+          随 PDF 发贺旭微信回执：
+        </span>
         <p className="whitespace-pre-wrap">{coverNote}</p>
       </div>
 
@@ -432,7 +486,7 @@ export function BridgeSampleWidget({
           type="button"
           disabled={isBlocked}
           onClick={onTriggerPrintPdf}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45"
+          className="tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-zinc-400 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45"
         >
           <Printer className="h-3.5 w-3.5" />
           导出 / 打印 A4 横版 PDF
@@ -442,30 +496,34 @@ export function BridgeSampleWidget({
           type="button"
           disabled={isBlocked}
           onClick={() => onToggleComplete(coverNote)}
-          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-all active:scale-[0.985] ${
+          className={`tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${
             isBlocked
               ? 'cursor-not-allowed bg-zinc-100 text-zinc-400'
               : completed
                 ? 'border border-zinc-300 bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
-                : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                : 'bg-zinc-950 text-white shadow-sm hover:bg-zinc-800 hover:shadow-md'
           }`}
         >
-          {isBlocked ? (
-            <>
-              <Lock className="h-3.5 w-3.5" />
-              修复隐患后解锁
-            </>
-          ) : completed ? (
-            <>
-              <Undo2 className="h-3.5 w-3.5" />
-              已办结（点此撤回）
-            </>
-          ) : (
-            <>
-              <Check className="h-3.5 w-3.5" />
-              复制回执并标记办结
-            </>
-          )}
+          <SpringMorphContent
+            stateKey={isBlocked ? 'blocked' : completed ? 'completed' : 'ready'}
+          >
+            {isBlocked ? (
+              <>
+                <Lock className="h-3.5 w-3.5" />
+                修复隐患后解锁
+              </>
+            ) : completed ? (
+              <>
+                <Undo2 className="h-3.5 w-3.5" />
+                已办结（点此撤回）
+              </>
+            ) : (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                复制回执并标记办结
+              </>
+            )}
+          </SpringMorphContent>
         </button>
       </div>
     </div>

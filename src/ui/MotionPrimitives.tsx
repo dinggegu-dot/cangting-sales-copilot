@@ -1,5 +1,6 @@
+import { useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { EASE_ACCORDION, SPRING_LAYOUT, SPRING_PILL } from './motionTokens';
+import { SPRING_ICON, SPRING_LAYOUT, SPRING_PILL } from './motionTokens';
 
 /**
  * 1. 数字滚动微动效：当待办数（如 9 -> 6 -> 0）变化时，数字沿垂直方向轻快翻滚替换
@@ -19,7 +20,7 @@ export function RollingCounter({
           initial={{ y: 10, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -10, opacity: 0 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           className="inline-block tabular-nums"
         >
           {value}
@@ -80,7 +81,9 @@ export function TactileProgressRing({
 
 /**
  * 3. 原生共享滑块分段开关项（Sliding Segmented Pill）：
- * 同一个 layoutGroupId 下的选中底块以弹簧惯性在按钮间平滑滑行，杜绝生硬闪切。
+ * - 外层 .no-tactile 保证 layoutId 测量框不受按钮整体缩放干扰；
+ * - layoutDependency={active} 隔离父级卡片位移，杜绝嵌套弹簧漂移；
+ * - 内层文字按压微缩 + 未选中态柔和悬停底色，兼顾极致跟手与精准滑移。
  */
 export function SlidingTabButton({
   active,
@@ -106,13 +109,13 @@ export function SlidingTabButton({
       ? 'bg-rose-600 shadow-sm'
       : variant === 'dark'
         ? 'bg-zinc-950 shadow-sm'
-        : 'bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08),0_1px_1px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.04]';
+        : 'bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08),0_1px_1px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.045]';
 
   const textColor = active
     ? variant === 'white'
       ? 'text-zinc-950'
       : 'text-white'
-    : 'text-zinc-600 hover:text-zinc-900';
+    : 'text-zinc-600 hover:bg-black/[0.035] hover:text-zinc-950';
 
   return (
     <button
@@ -120,22 +123,58 @@ export function SlidingTabButton({
       role={role}
       aria-selected={ariaSelected}
       onClick={onClick}
-      className={`relative inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors select-none active:scale-[0.985] ${textColor} ${className}`}
+      className={`no-tactile group/tab relative inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 select-none ${textColor} ${className}`}
     >
       {active && (
         <motion.span
           layoutId={layoutGroupId}
+          layoutDependency={active}
           transition={SPRING_PILL}
           className={`absolute inset-0 rounded-lg ${pillColor}`}
         />
       )}
-      <span className="relative z-10 inline-flex items-center gap-1.5">{children}</span>
+      <span className="relative z-10 inline-flex items-center gap-1.5 transition-transform duration-100 ease-out group-active/tab:scale-[0.965]">
+        {children}
+      </span>
     </button>
   );
 }
 
 /**
- * 4. 可随时打断接续的无抖动高度展开容器
+ * 4. 按钮内图标与文案微弹簧态变（例如：复制 -> ✓ 已复制、锁 -> 解锁、试听 -> 停止）
+ */
+export function SpringMorphContent({
+  stateKey,
+  className = '',
+  children,
+}: {
+  stateKey: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className="relative inline-flex items-center justify-center">
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={stateKey}
+          initial={{ opacity: 0, scale: 0.86, y: 2 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.86, y: -2 }}
+          transition={SPRING_ICON}
+          className={`inline-flex items-center gap-1.5 ${className}`}
+        >
+          {children}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+/**
+ * 5. 120fps 零重排、零卸载闪烁、可随时中途反向接续的 CSS Grid 高度展开容器：
+ * - 常驻 0fr 外壳确保首次条件展开同样具备完整 0fr -> 1fr 丝滑动画；
+ * - 关闭期间自动缓存最后有效内容直至 0fr 动画落定，消除条件渲染首帧空白瞬跳；
+ * - useLayoutEffect 同步维护原生 inert 并在收起前安全释放内部残留焦点。
  */
 export function SmoothExpand({
   show,
@@ -146,19 +185,36 @@ export function SmoothExpand({
   children: React.ReactNode;
   className?: string;
 }) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const lastTruthyChildrenRef = useRef<React.ReactNode>(null);
+
+  if (show && children) {
+    lastTruthyChildrenRef.current = children;
+  }
+
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    if (!show && typeof document !== 'undefined' && el.contains(document.activeElement)) {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+    el.inert = !show;
+  }, [show]);
+
+  const effectiveChildren = children || lastTruthyChildrenRef.current;
+
   return (
-    <AnimatePresence initial={false}>
-      {show && (
-        <motion.div
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={EASE_ACCORDION}
-          className={`overflow-hidden ${className}`}
-        >
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div
+      ref={wrapRef}
+      data-open={show ? 'true' : 'false'}
+      onTransitionEnd={(e) => {
+        if (!show && e.target === e.currentTarget && !children) {
+          lastTruthyChildrenRef.current = null;
+        }
+      }}
+      className={`grid-collapse ${!show ? 'pointer-events-none select-none' : ''} ${className}`}
+    >
+      <div className="grid-collapse-inner">{effectiveChildren}</div>
+    </div>
   );
 }

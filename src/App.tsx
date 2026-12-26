@@ -5,6 +5,8 @@ import {
   MotionConfig,
   motion,
   useDragControls,
+  useMotionValue,
+  useTransform,
 } from 'framer-motion';
 import {
   ArrowLeft,
@@ -94,6 +96,7 @@ import {
   RollingCounter,
   SlidingTabButton,
   SmoothExpand,
+  SpringMorphContent,
   TactileProgressRing,
 } from './ui/MotionPrimitives';
 import {
@@ -101,7 +104,7 @@ import {
   SPRING_LAYOUT,
   SPRING_MODAL,
   SPRING_SHEET,
-  getPreferredScrollBehavior,
+  smoothScrollToElement,
 } from './ui/motionTokens';
 
 function escapeRegExp(str: string): string {
@@ -250,12 +253,22 @@ export default function App() {
   const [rdReplied, setRdReplied] = useState(false);
   const [justUnlockedIds, setJustUnlockedIds] = useState<Record<string, boolean>>({});
   const unlockTimerRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+  const pendingScrollCardRef = useRef<string | null>(null);
+  const sheetCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const sheetPrevFocusRef = useRef<HTMLElement | null>(null);
+  const wasSheetOpenRef = useRef(false);
   const sheetDragControls = useDragControls();
+  const sheetDismissPx =
+    typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.86) : 680;
+  const sheetY = useMotionValue(sheetDismissPx);
+  const sheetBackdropOpacity = useTransform(sheetY, [0, 420], [1, 0]);
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current);
+      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
     };
   }, []);
 
@@ -286,6 +299,7 @@ export default function App() {
   const [dossierCaseId, setDossierCaseId] = useState<ProjectCaseId>('sceneC');
   const [dossierSource, setDossierSource] = useState<SourceType>('transcript');
   const [highlightedTargetId, setHighlightedTargetId] = useState<string | null>(null);
+  const [evidenceJumpSeq, setEvidenceJumpSeq] = useState(0);
   const [activeEvidence, setActiveEvidence] = useState<EvidenceRef | null>(null);
   const [showResolvedAsr, setShowResolvedAsr] = useState(true);
 
@@ -426,23 +440,34 @@ export default function App() {
     setRdReplied(true);
   };
 
-  // 防抢焦视口跟随：仅当目标卡头部落在舒适可视区之外时才在布局弹簧落定后平滑对齐
-  const scrollCardIntoComfortableView = (targetId: string, delayMs = 210) => {
-    window.setTimeout(() => {
+  // 防抢焦可中断视口跟随：仅当目标卡落在舒适可视区之外时平滑对齐，用户滚轮/触控 0ms 夺回控制权
+  const scrollCardIntoComfortableView = (targetId: string, delayMs = 130) => {
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = window.setTimeout(() => {
+      scrollTimerRef.current = null;
       const el = document.getElementById(`triage-card-${targetId}`);
       if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.top < 76 || rect.top > window.innerHeight - 160) {
-        el.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: 'nearest' });
-      }
+      smoothScrollToElement(el, {
+        mode: 'comfortable',
+        topMargin: 18,
+        bottomMargin: 110,
+        durationMs: 250,
+      });
     }, delayMs);
   };
 
   const focusAndScrollToCard = (targetId: string) => {
     setMobileSheetOpen(false);
-    setStage('triage_desk');
     setExpandedId(targetId);
-    scrollCardIntoComfortableView(targetId, 210);
+    if ( typeof document !== 'undefined' && !document.getElementById('triage-queue-list')) {
+      pendingScrollCardRef.current = targetId;
+      setStage('triage_desk');
+      return;
+    }
+    setStage('triage_desk');
+    scrollCardIntoComfortableView(targetId, 130);
   };
 
   /* ---------- 构建全景四顺位智能分诊队列 ---------- */
@@ -839,7 +864,10 @@ export default function App() {
     const nextId = nextCandidate ? nextCandidate.id : null;
     setExpandedId(nextId);
     if (nextId) {
-      scrollCardIntoComfortableView(nextId, 220);
+      window.requestAnimationFrame(() => {
+        document.getElementById(`triage-hdr-${nextId}`)?.focus({ preventScroll: true });
+      });
+      scrollCardIntoComfortableView(nextId, 140);
     }
   };
 
@@ -996,6 +1024,7 @@ export default function App() {
     setDossierCaseId(ev.caseId);
     setDossierSource(ev.source);
     setHighlightedTargetId(ev.targetId);
+    setEvidenceJumpSeq((s) => s + 1);
     setActiveEvidence(ev);
     setCompanionTab('dossier');
     if (!isDesktopLg || stage === 'chaos_intro') {
@@ -1553,14 +1582,33 @@ export default function App() {
     return () => mql.removeEventListener('change', sync);
   }, []);
 
+  const sheetVisible = (!isDesktopLg || stage === 'chaos_intro') && mobileSheetOpen;
+
   useEffect(() => {
-    if (!mobileSheetOpen) return;
+    if (!sheetVisible) {
+      if (wasSheetOpenRef.current) {
+        wasSheetOpenRef.current = false;
+        sheetPrevFocusRef.current?.focus?.();
+      }
+      return;
+    }
+    if (!wasSheetOpenRef.current) {
+      wasSheetOpenRef.current = true;
+      sheetPrevFocusRef.current = document.activeElement as HTMLElement | null;
+      window.requestAnimationFrame(() => sheetCloseBtnRef.current?.focus());
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileSheetOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileSheetOpen]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [sheetVisible]);
 
   const renderCompanionPane = (inDraggableSheet = false) => (
     <LayoutGroup id={inDraggableSheet ? 'sheet-companion-group' : 'desk-companion-group'}>
@@ -1603,6 +1651,7 @@ export default function App() {
         </div>
 
         <button
+          ref={inDraggableSheet ? sheetCloseBtnRef : undefined}
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setMobileSheetOpen(false)}
@@ -1615,54 +1664,44 @@ export default function App() {
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 pb-20">
-        <AnimatePresence mode="wait" initial={false}>
+      <div className="scroll-pane flex-1 overflow-y-auto p-4 pb-20">
+        <motion.div
+          key={companionTab}
+          initial={{ opacity: 0.35, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+        >
           {companionTab === 'calendar' ? (
-            <motion.div
-              key="companion-cal"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <DualLaneCalendarCanvas
-                mutations={mutations}
-                confirmedSchedules={confirmedSchedules}
-                onToggleScheduleConfirm={(sid) => {
-                  const next = !confirmedSchedules[sid];
-                  setConfirmedSchedules((p) => ({ ...p, [sid]: next }));
-                  showToast(next ? '已锁定该排班档期' : '已取消锁档');
-                }}
-                bridgePdfFixed={bridgePdfFixed}
-                onOpenAction={(aid) => {
-                  setMobileSheetOpen(false);
-                  focusAndScrollToCard(aid);
-                }}
-                onSelectEvidence={handleSelectEvidence}
-              />
-            </motion.div>
+            <DualLaneCalendarCanvas
+              mutations={mutations}
+              confirmedSchedules={confirmedSchedules}
+              onToggleScheduleConfirm={(sid) => {
+                const next = !confirmedSchedules[sid];
+                setConfirmedSchedules((p) => ({ ...p, [sid]: next }));
+                showToast(next ? '已锁定该排班档期' : '已取消锁档');
+              }}
+              bridgePdfFixed={bridgePdfFixed}
+              onOpenAction={(aid) => {
+                setMobileSheetOpen(false);
+                focusAndScrollToCard(aid);
+              }}
+              onSelectEvidence={handleSelectEvidence}
+            />
           ) : (
-            <motion.div
-              key="companion-dossier"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <RawDossierDrawer
-                activeCaseId={dossierCaseId}
-                onSelectCaseId={setDossierCaseId}
-                activeSource={dossierSource}
-                onSelectSource={setDossierSource}
-                highlightedTargetId={highlightedTargetId}
-                onHighlightTarget={setHighlightedTargetId}
-                activeEvidence={activeEvidence}
-                showResolvedAsr={showResolvedAsr}
-                onToggleResolvedAsr={() => setShowResolvedAsr((v) => !v)}
-              />
-            </motion.div>
+            <RawDossierDrawer
+              activeCaseId={dossierCaseId}
+              onSelectCaseId={setDossierCaseId}
+              activeSource={dossierSource}
+              onSelectSource={setDossierSource}
+              highlightedTargetId={highlightedTargetId}
+              jumpSeq={evidenceJumpSeq}
+              onHighlightTarget={setHighlightedTargetId}
+              activeEvidence={activeEvidence}
+              showResolvedAsr={showResolvedAsr}
+              onToggleResolvedAsr={() => setShowResolvedAsr((v) => !v)}
+            />
           )}
-        </AnimatePresence>
+        </motion.div>
       </div>
       </div>
     </LayoutGroup>
@@ -1692,10 +1731,10 @@ export default function App() {
             setDropModalOpen(true);
           }
         }}
-        className="flex h-dvh flex-col overflow-hidden bg-transparent text-zinc-900"
+        className="flex h-dvh flex-col overflow-hidden bg-[#f6f6f7] text-zinc-900"
       >
-        {/* 纯净零黑话顶栏：毛玻璃微透 + 按压微阻尼 */}
-        <header className="z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-200/75 bg-white/88 px-3.5 backdrop-blur-md sm:px-6">
+        {/* 纯净零黑话顶栏：GPU 合成层 + 按压微阻尼 */}
+        <header className="z-30 flex h-14 shrink-0 transform-gpu items-center justify-between gap-2 border-b border-zinc-200/80 bg-white/92 px-3.5 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-950 text-xs font-bold text-white shadow-sm">
               汐
@@ -1759,7 +1798,17 @@ export default function App() {
         </header>
 
         {/* 舞台切换：Before（三摊混乱原材） -> After（极致留白全景分诊台）丝滑衔接 */}
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence
+          mode="wait"
+          initial={false}
+          onExitComplete={() => {
+            if (pendingScrollCardRef.current) {
+              const targetId = pendingScrollCardRef.current;
+              pendingScrollCardRef.current = null;
+              scrollCardIntoComfortableView(targetId, 60);
+            }
+          }}
+        >
           {stage === 'chaos_intro' ? (
             <motion.div
               key="stage-chaos"
@@ -1767,7 +1816,7 @@ export default function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0, y: -8 }}
               transition={EASE_STAGE}
-              className="flex-1 overflow-y-auto"
+              className="scroll-pane flex-1 overflow-y-auto"
             >
               <ChaosToOrderStage
                 onCompleteTransform={() => {
@@ -1791,7 +1840,7 @@ export default function App() {
               transition={EASE_STAGE}
               className="flex min-h-0 flex-1"
             >
-              <main className="flex-1 overflow-y-auto px-3.5 py-6 sm:px-8">
+              <main className="scroll-pane flex-1 overflow-y-auto px-3.5 py-6 sm:px-8">
                 <LayoutGroup id="triage-queue-layout">
                   <div className="mx-auto max-w-[740px] space-y-6 pb-24">
                     {/* 极简今日战局头卡（带环形进度与翻滚数字） */}
@@ -1831,20 +1880,23 @@ export default function App() {
 
                         <AnimatePresence initial={false}>
                           {fireFirstPending.length > 0 && (
-                            <motion.button
-                              key="batch-fire-btn"
-                              initial={{ opacity: 0, scale: 0.94 }}
+                            <motion.div
+                              key="batch-fire-wrap"
+                              initial={{ opacity: 0, scale: 0.95 }}
                               animate={{ opacity: 1, scale: 1 }}
-                              exit={{ opacity: 0, scale: 0.94 }}
+                              exit={{ opacity: 0, scale: 0.95 }}
                               transition={SPRING_MODAL}
-                              type="button"
-                              onClick={() => void handleBatchFireAllInternal()}
-                              className="tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 shadow-sm hover:bg-amber-400"
                             >
-                              <Flame className="h-3.5 w-3.5 fill-current" />
-                              一键发出 <RollingCounter value={fireFirstPending.length} />{' '}
-                              条同事点火（10秒拿回核价与样表）
-                            </motion.button>
+                              <button
+                                type="button"
+                                onClick={() => void handleBatchFireAllInternal()}
+                                className="tactile-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 shadow-sm hover:bg-amber-400 hover:shadow-md"
+                              >
+                                <Flame className="h-3.5 w-3.5 fill-current" />
+                                一键发出 <RollingCounter value={fireFirstPending.length} />{' '}
+                                条同事点火（10秒拿回核价与样表）
+                              </button>
+                            </motion.div>
                           )}
                         </AnimatePresence>
                       </div>
@@ -2002,7 +2054,7 @@ export default function App() {
                     </motion.section>
 
                     {/* 扁平同级四顺位与已办妥队列：所有卡片在同一父容器下作为直接兄弟节点渲染，跨顺位解锁与办结归档全程保持单实例真实 FLIP 弹簧滑行，零重复 ID 与零滑块碰撞 */}
-                    <div aria-label="智能分诊队列" className="space-y-2.5">
+                    <div id="triage-queue-list" aria-label="智能分诊队列" className="space-y-2.5">
                       {groupedPendingTiers.flatMap((group, gIdx) => [
                         <motion.div
                           layout="position"
@@ -2103,7 +2155,7 @@ export default function App() {
                       </div>
 
                       <div className="grid gap-2 sm:grid-cols-2">
-                        <div className="rounded-xl bg-zinc-50/85 p-3 text-xs">
+                        <div className="rounded-xl bg-zinc-50/85 p-3 text-xs transition-colors hover:bg-zinc-100/70">
                           <div className="flex items-center justify-between">
                             <span className="font-semibold text-emerald-800">
                               ✓ 免跑省半天 · 12/24 周四上午
@@ -2111,7 +2163,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => handleSelectEvidence(EVIDENCE_INDEX.wxQiu2)}
-                              className="font-mono text-[10.5px] text-zinc-500 hover:text-zinc-950"
+                              className="rounded-md px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-500 hover:bg-white hover:text-zinc-950"
                             >
                               微信 17:10 ↗
                             </button>
@@ -2121,7 +2173,7 @@ export default function App() {
                           </p>
                         </div>
 
-                        <div className="rounded-xl bg-zinc-50/85 p-3 text-xs">
+                        <div className="rounded-xl bg-zinc-50/85 p-3 text-xs transition-colors hover:bg-zinc-100/70">
                           <div className="flex items-center justify-between">
                             <span className="font-semibold text-emerald-800">
                               ✓ 已拦盲目进场 · 北洄河望桐桥
@@ -2129,7 +2181,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => handleSelectEvidence(SCENE_B_EVIDENCE.tr2_0038)}
-                              className="font-mono text-[10.5px] text-zinc-500 hover:text-zinc-950"
+                              className="rounded-md px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-500 hover:bg-white hover:text-zinc-950"
                             >
                               录音 00:38 ↗
                             </button>
@@ -2157,8 +2209,9 @@ export default function App() {
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <button
                                   type="button"
+                                  aria-expanded={isOpen}
                                   onClick={() => setExpandedCrmCase(isOpen ? null : cid)}
-                                  className="inline-flex items-center gap-1.5 text-left font-medium text-zinc-800 hover:text-zinc-950"
+                                  className="no-tactile -ml-1.5 inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-left font-medium text-zinc-800 transition-colors hover:bg-zinc-100 hover:text-zinc-950 active:bg-zinc-200/60"
                                 >
                                   <span>{bundle.avatarEmoji}</span>
                                   <span className="font-semibold">{bundle.shortTitle}</span>
@@ -2169,7 +2222,7 @@ export default function App() {
                                     · 纠偏 {diffs.length} 项
                                   </span>
                                   <ChevronDown
-                                    className={`h-3.5 w-3.5 text-zinc-400 transition-transform duration-200 ${
+                                    className={`h-3.5 w-3.5 text-zinc-400 transition-transform duration-200 ease-out ${
                                       isOpen ? 'rotate-180 text-zinc-700' : 'rotate-0'
                                     }`}
                                   />
@@ -2189,11 +2242,13 @@ export default function App() {
                                   className={`tactile-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
                                     synced
                                       ? 'bg-emerald-100 text-emerald-900'
-                                      : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                                      : 'bg-zinc-900 text-white shadow-sm hover:bg-zinc-800'
                                   }`}
                                 >
-                                  {synced && <Check className="h-3 w-3" />}
-                                  {synced ? '已写回 CRM' : '更新项目卡'}
+                                  <SpringMorphContent stateKey={synced ? 'synced' : 'idle'}>
+                                    {synced && <Check className="h-3 w-3 stroke-[2.5]" />}
+                                    {synced ? '已写回 CRM' : '更新项目卡'}
+                                  </SpringMorphContent>
                                 </button>
                               </div>
 
@@ -2248,23 +2303,25 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* 移动端（或开场舞台看原件时）支持手指竖向跟手拖拽收起的 iOS 级半屏 Sheet */}
-        <AnimatePresence>
+        {/* 移动端（或开场舞台看原件时）支持手指竖向 1:1 遮罩浓度跟随收起的 iOS 级半屏 Sheet */}
+        <AnimatePresence onExitComplete={() => sheetY.set(sheetDismissPx)}>
           {(!isDesktopLg || stage === 'chaos_intro') && mobileSheetOpen && (
             <motion.div
-              key="mobile-sheet-backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              key="mobile-sheet-root"
               onClick={() => setMobileSheetOpen(false)}
-              className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[1.5px]"
+              className="fixed inset-0 z-50 flex items-end justify-center"
             >
               <motion.div
+                aria-hidden="true"
+                style={{ opacity: sheetBackdropOpacity }}
+                className="pointer-events-none absolute inset-0 bg-black/40 backdrop-blur-[1.5px]"
+              />
+              <motion.div
                 key="mobile-sheet-panel"
-                initial={{ y: '100%' }}
+                style={{ y: sheetY }}
+                initial={{ y: sheetDismissPx }}
                 animate={{ y: 0 }}
-                exit={{ y: '100%' }}
+                exit={{ y: sheetDismissPx }}
                 transition={SPRING_SHEET}
                 drag="y"
                 dragControls={sheetDragControls}
@@ -2281,14 +2338,14 @@ export default function App() {
                 aria-modal="true"
                 aria-label="排班周历与录音原材抽屉"
                 onClick={(e) => e.stopPropagation()}
-                className="flex h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl"
+                className="relative z-10 flex h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl"
               >
                 <div
                   onPointerDown={(e) => sheetDragControls.start(e)}
                   style={{ touchAction: 'none' }}
                   className="flex cursor-grab justify-center pt-2.5 pb-1 active:cursor-grabbing"
                 >
-                  <span className="h-1.5 w-11 rounded-full bg-zinc-300" />
+                  <span className="h-1.5 w-11 rounded-full bg-zinc-300 transition-colors hover:bg-zinc-400" />
                 </div>
                 <div className="min-h-0 flex-1">{renderCompanionPane(true)}</div>
               </motion.div>
@@ -2303,7 +2360,10 @@ export default function App() {
           xrayEnabled={architectureXray}
           onToggleXray={() => {
             setArchitectureXray((v) => !v);
-            if (stage === 'chaos_intro') setStage('triage_desk');
+            if (stage === 'chaos_intro') {
+              setMobileSheetOpen(false);
+              setStage('triage_desk');
+            }
           }}
           onOpenByok={() => setByokOpen(true)}
           onWipeApiKey={() => {

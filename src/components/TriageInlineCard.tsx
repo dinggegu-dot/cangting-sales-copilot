@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowUpRight,
   Check,
@@ -11,8 +11,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { EvidenceRef, TriageTier } from '../types/copilot';
-import { SmoothExpand } from '../ui/MotionPrimitives';
-import { EASE_ACCORDION, SPRING_LAYOUT } from '../ui/motionTokens';
+import { SmoothExpand, SpringMorphContent } from '../ui/MotionPrimitives';
+import { SPRING_ICON, SPRING_LAYOUT } from '../ui/motionTokens';
 
 export interface ArchitectureXrayInfo {
   triageFormula: string;
@@ -83,7 +83,18 @@ export function TriageInlineCard({
   children,
 }: TriageInlineCardProps) {
   const [speaking, setSpeaking] = useState(false);
+  const headerBtnRef = useRef<HTMLButtonElement | null>(null);
+  const bodyCollapseRef = useRef<HTMLDivElement | null>(null);
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+  useLayoutEffect(() => {
+    const el = bodyCollapseRef.current;
+    if (!el) return;
+    if (!expanded && typeof document !== 'undefined' && el.contains(document.activeElement)) {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+    el.inert = !expanded;
+  }, [expanded]);
 
   useEffect(() => {
     if (!expanded && speaking && typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -125,24 +136,34 @@ export function TriageInlineCard({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.98 }}
       id={`triage-card-${id}`}
-      className={`overflow-hidden rounded-2xl ${
+      className={`relative overflow-hidden rounded-2xl ${
         expanded
           ? 'surface-card-elevated'
           : status === 'done'
-            ? 'surface-card bg-zinc-50/65 opacity-78 hover:opacity-100'
+            ? 'surface-card bg-zinc-50/70 opacity-80 hover:opacity-100'
             : justUnlocked
-              ? 'surface-card ring-2 ring-emerald-400/70'
-              : 'surface-card hover:border-zinc-300/95'
+              ? 'surface-card ring-2 ring-emerald-400/75'
+              : 'surface-card hover:border-zinc-300/95 hover:shadow-[0_8px_24px_-8px_rgba(9,9,11,0.065)]'
       }`}
     >
-      {/* 极简呼吸感折叠行：微压阻尼 + 旋转箭头 + 状态点丝滑形变 */}
+      {/* 左侧激活丝滑指示条 */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute top-3 bottom-3 left-0 w-[3px] rounded-r-full bg-zinc-950 transition-all duration-200 ease-out ${
+          expanded ? 'scale-y-100 opacity-100' : 'scale-y-50 opacity-0'
+        }`}
+      />
+
+      {/* 极简呼吸感折叠行：定制微压阻尼 + 旋转箭头 + 状态点弹簧形变 */}
       <button
+        ref={headerBtnRef}
+        id={`triage-hdr-${id}`}
         type="button"
         aria-expanded={expanded}
         onClick={onToggleExpand}
-        className="group flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/65 active:bg-zinc-100/50 sm:px-5"
+        className="no-tactile group/hdr flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-zinc-50/75 active:bg-zinc-100/65 sm:px-5"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3 transition-transform duration-100 ease-out group-active/hdr:scale-[0.996]">
           <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
             <AnimatePresence mode="popLayout" initial={false}>
               {status === 'done' ? (
@@ -151,7 +172,7 @@ export function TriageInlineCard({
                   initial={{ scale: 0.4, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   exit={{ scale: 0.4, opacity: 0 }}
-                  transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                  transition={SPRING_ICON}
                   className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm"
                 >
                   <Check className="h-3 w-3 stroke-[2.5]" />
@@ -197,6 +218,7 @@ export function TriageInlineCard({
                 <motion.span
                   initial={{ opacity: 0, scale: 0.85 }}
                   animate={{ opacity: 1, scale: 1 }}
+                  transition={SPRING_ICON}
                   className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900"
                 >
                   ✓ 核价刚解锁
@@ -229,25 +251,30 @@ export function TriageInlineCard({
               {redlineCount} 红线
             </span>
           )}
-          <ChevronDown
-            className={`h-4 w-4 text-zinc-400 transition-transform duration-200 ease-out group-hover:text-zinc-700 ${
-              expanded ? 'rotate-180 text-zinc-800' : 'rotate-0'
+          <span
+            className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors duration-150 ${
+              expanded
+                ? 'bg-zinc-900/5 text-zinc-900'
+                : 'text-zinc-400 group-hover/hdr:bg-zinc-100 group-hover/hdr:text-zinc-700'
             }`}
-          />
+          >
+            <ChevronDown
+              className={`h-4 w-4 transition-transform duration-240 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                expanded ? 'rotate-180' : 'rotate-0'
+              }`}
+            />
+          </span>
         </div>
       </button>
 
-      {/* 可随时中途打断反转的无跳变手风琴展开体 */}
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            key="card-expanded-body"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={EASE_ACCORDION}
-            className="overflow-hidden"
-          >
+      {/* 120fps 零重排、零卸载跳变、可随时中途打断反向的常驻热备 Grid 手风琴展开体 */}
+      <div
+        ref={bodyCollapseRef}
+        data-open={expanded ? 'true' : 'false'}
+        className={`grid-collapse ${!expanded ? 'pointer-events-none select-none' : ''}`}
+      >
+        <div className="grid-collapse-inner">
+          <LayoutGroup id={`card-inner-${id}`}>
             <div className="border-t border-zinc-100 px-4 pt-3.5 pb-4 sm:px-5">
               {/* 1. 前置阻塞快捷点火提示 */}
               <SmoothExpand
@@ -265,7 +292,7 @@ export function TriageInlineCard({
                   <button
                     type="button"
                     onClick={onQuickFireColleague}
-                    className="tactile-btn inline-flex items-center gap-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-zinc-800"
+                    className="tactile-btn inline-flex items-center gap-1 rounded-lg bg-zinc-950 px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-sm hover:bg-zinc-800"
                   >
                     <Flame className="h-3 w-3 text-amber-400" />
                     先一键向闫姐发核价（10秒拿回底价解锁）
@@ -296,21 +323,23 @@ export function TriageInlineCard({
                           onClick={() => handleSpeakQuote(keyEvidence.quote)}
                           className={`tactile-btn inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium ${
                             speaking
-                              ? 'border-zinc-900 bg-zinc-900 text-white'
-                              : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
+                              ? 'border-zinc-900 bg-zinc-900 text-white shadow-sm'
+                              : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50'
                           }`}
                         >
-                          {speaking ? (
-                            <>
-                              <VolumeX className="h-3 w-3" />
-                              停止
-                            </>
-                          ) : (
-                            <>
-                              <Volume2 className="h-3 w-3" />
-                              听原话
-                            </>
-                          )}
+                          <SpringMorphContent stateKey={speaking ? 'stop' : 'play'}>
+                            {speaking ? (
+                              <>
+                                <VolumeX className="h-3 w-3" />
+                                停止
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="h-3 w-3" />
+                                听原话
+                              </>
+                            )}
+                          </SpringMorphContent>
                         </button>
                       )}
 
@@ -318,10 +347,10 @@ export function TriageInlineCard({
                         <button
                           type="button"
                           onClick={() => onSelectEvidence(keyEvidence)}
-                          className="tactile-btn inline-flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
+                          className="tactile-btn group/ev inline-flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-950"
                         >
                           {keyEvidence.label}
-                          <ArrowUpRight className="h-3 w-3" />
+                          <ArrowUpRight className="h-3 w-3 transition-transform duration-150 group-hover/ev:translate-x-0.5 group-hover/ev:-translate-y-0.5" />
                         </button>
                       )}
                     </div>
@@ -366,9 +395,9 @@ export function TriageInlineCard({
               {/* 4. 实际成品画布 */}
               {children}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </LayoutGroup>
+        </div>
+      </div>
     </motion.article>
   );
 }

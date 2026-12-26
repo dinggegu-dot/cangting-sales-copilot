@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Copy, Download, Eye, FileCode2 } from 'lucide-react';
+import { Check, Copy, Download, Eye, FileCode2 } from 'lucide-react';
 import {
   LAB_PYTHON_VERIFY_SNIPPET,
   LAB_TIMESTAMP_CSV_CONTENT,
   LAB_TIMESTAMP_CSV_FILENAME,
 } from '../engine/liveMutationEngine';
-import { SlidingTabButton } from '../ui/MotionPrimitives';
+import { SlidingTabButton, SpringMorphContent } from '../ui/MotionPrimitives';
 
 interface LabCsvArtifactBoxProps {
   onToast: (msg: string) => void;
@@ -14,6 +14,17 @@ interface LabCsvArtifactBoxProps {
 
 export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
   const [feedMode, setFeedMode] = useState<'clean_dual' | 'osd_blocked'>('clean_dual');
+  const [csvDownloaded, setCsvDownloaded] = useState(false);
+  const [pythonCopied, setPythonCopied] = useState(false);
+  const csvTimerRef = useRef<number | null>(null);
+  const pyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (csvTimerRef.current !== null) window.clearTimeout(csvTimerRef.current);
+      if (pyTimerRef.current !== null) window.clearTimeout(pyTimerRef.current);
+    };
+  }, []);
 
   const handleDownloadCsv = () => {
     const blob = new Blob([LAB_TIMESTAMP_CSV_CONTENT], {
@@ -27,12 +38,18 @@ export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    setCsvDownloaded(true);
+    if (csvTimerRef.current !== null) window.clearTimeout(csvTimerRef.current);
+    csvTimerRef.current = window.setTimeout(() => setCsvDownloaded(false), 1800);
     onToast(`已下载样数据文件 ${LAB_TIMESTAMP_CSV_FILENAME}`);
   };
 
   const handleCopyPython = async () => {
     try {
       await navigator.clipboard.writeText(LAB_PYTHON_VERIFY_SNIPPET);
+      setPythonCopied(true);
+      if (pyTimerRef.current !== null) window.clearTimeout(pyTimerRef.current);
+      pyTimerRef.current = window.setTimeout(() => setPythonCopied(false), 1800);
       onToast('已复制 Python 逐帧时间戳对齐读取示例脚本');
     } catch {
       onToast('当前环境限制自动写剪贴板，可手动选中代码块复制');
@@ -72,14 +89,41 @@ export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
 
         <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[185px_1fr]">
           <div className="relative overflow-hidden rounded-lg border border-zinc-800 bg-slate-950 p-2">
-            <svg viewBox="0 0 200 104" className="h-24 w-full" role="img" aria-label="水池标定板画面对比">
+            <svg
+              viewBox="0 0 200 104"
+              className="h-24 w-full"
+              role="img"
+              aria-label="水池标定板画面对比"
+            >
               <rect width="200" height="104" fill="#082f49" />
               {/* 水池瓷砖参考线 */}
-              <line x1="0" y1="35" x2="200" y2="35" stroke="rgba(125,211,252,0.15)" strokeWidth="1" />
-              <line x1="0" y1="70" x2="200" y2="70" stroke="rgba(125,211,252,0.15)" strokeWidth="1" />
+              <line
+                x1="0"
+                y1="35"
+                x2="200"
+                y2="35"
+                stroke="rgba(125,211,252,0.15)"
+                strokeWidth="1"
+              />
+              <line
+                x1="0"
+                y1="70"
+                x2="200"
+                y2="70"
+                stroke="rgba(125,211,252,0.15)"
+                strokeWidth="1"
+              />
               {/* 水下视觉标定棋盘格（位于画面中右下区域） */}
               <g transform="translate(88,36)">
-                <rect x="0" y="0" width="84" height="54" fill="#f8fafc" stroke="#38bdf8" strokeWidth="1.5" />
+                <rect
+                  x="0"
+                  y="0"
+                  width="84"
+                  height="54"
+                  fill="#f8fafc"
+                  stroke="#38bdf8"
+                  strokeWidth="1.5"
+                />
                 <rect x="6" y="6" width="18" height="14" fill="#0f172a" />
                 <rect x="42" y="6" width="18" height="14" fill="#0f172a" />
                 <rect x="24" y="20" width="18" height="14" fill="#0f172a" />
@@ -99,8 +143,24 @@ export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
 
               {feedMode === 'osd_blocked' ? (
                 <g>
-                  <rect x="68" y="68" width="128" height="30" rx="3" fill="rgba(0,0,0,0.78)" stroke="#f43f5e" strokeWidth="1.2" />
-                  <text x="73" y="81" fill="#ffffff" fontSize="8.5" fontFamily="monospace" fontWeight="bold">
+                  <rect
+                    x="68"
+                    y="68"
+                    width="128"
+                    height="30"
+                    rx="3"
+                    fill="rgba(0,0,0,0.78)"
+                    stroke="#f43f5e"
+                    strokeWidth="1.2"
+                  />
+                  <text
+                    x="73"
+                    y="81"
+                    fill="#ffffff"
+                    fontSize="8.5"
+                    fontFamily="monospace"
+                    fontWeight="bold"
+                  >
                     2026-12-16 14:07:20
                   </text>
                   <text x="73" y="93" fill="#fda4af" fontSize="8.5" fontFamily="monospace">
@@ -122,7 +182,7 @@ export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               >
                 {feedMode === 'clean_dual' ? (
                   <p>
@@ -157,27 +217,58 @@ export function LabCsvArtifactBox({ onToast }: LabCsvArtifactBoxProps) {
           <button
             type="button"
             onClick={handleDownloadCsv}
-            className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-800"
+            className={`tactile-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold shadow-sm ${
+              csvDownloaded
+                ? 'bg-emerald-600 text-white'
+                : 'bg-zinc-900 text-white hover:bg-zinc-800'
+            }`}
           >
-            <Download className="h-3 w-3" />
-            下载 CSV 样数据
+            <SpringMorphContent stateKey={csvDownloaded ? 'done' : 'idle'}>
+              {csvDownloaded ? (
+                <>
+                  <Check className="h-3 w-3 stroke-[2.5]" />
+                  已下载样表
+                </>
+              ) : (
+                <>
+                  <Download className="h-3 w-3" />
+                  下载 CSV 样数据
+                </>
+              )}
+            </SpringMorphContent>
           </button>
+
           <button
             type="button"
             onClick={() => void handleCopyPython()}
-            className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+            className={`tactile-btn inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
+              pythonCopied
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                : 'border-zinc-300 bg-white text-zinc-700 hover:border-zinc-400 hover:bg-zinc-50'
+            }`}
           >
-            <Copy className="h-3 w-3" />
-            复制 Python 脚本
+            <SpringMorphContent stateKey={pythonCopied ? 'copied' : 'idle'}>
+              {pythonCopied ? (
+                <>
+                  <Check className="h-3 w-3 stroke-[2.5] text-emerald-700" />
+                  已复制脚本
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  复制 Python 脚本
+                </>
+              )}
+            </SpringMorphContent>
           </button>
         </div>
       </div>
 
-      <pre className="overflow-x-auto rounded-xl border border-zinc-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed text-zinc-700">
+      <pre className="scroll-x-pane overflow-x-auto rounded-xl border border-zinc-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed text-zinc-700">
         {LAB_TIMESTAMP_CSV_CONTENT}
       </pre>
 
-      <pre className="overflow-x-auto rounded-xl bg-zinc-900 p-3 font-mono text-[11px] leading-relaxed text-zinc-100">
+      <pre className="scroll-x-pane overflow-x-auto rounded-xl bg-zinc-900 p-3 font-mono text-[11px] leading-relaxed text-zinc-100">
         {LAB_PYTHON_VERIFY_SNIPPET}
       </pre>
     </div>

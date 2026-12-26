@@ -85,7 +85,7 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4 text-xs leading-relaxed text-zinc-700">
+        <div className="scroll-pane flex-1 space-y-5 overflow-y-auto px-5 py-4 text-xs leading-relaxed text-zinc-700">
           <section className="space-y-1.5">
             <h3 className="text-sm font-semibold text-zinc-950">
               1. 源头命题：当多件急事同天撞车且处处有雷，什么设计最简单高效？
@@ -172,7 +172,8 @@ export function DesignDrawer({ open, onClose }: DesignDrawerProps) {
             <p>
               <strong>v1 → v3（推翻平铺后台大表单）：</strong>推翻 AI 初版高压迫感的单场景双栏审查表单，打通三案咬合排班；<br />
               <strong>v3 → v4（多急事智能分诊与动态红线编译）：</strong>针对“同天多件急事撞车”痛点，建立按职场阻塞链排序的全景四顺位分诊队列与自由文本动态红线编译器；<br />
-              <strong>v4 → v5（5秒因果开场、剥离评审悬浮舱与真语音/Word/Excel本地解包）：</strong>冷启动审视发现直接平铺 9 张卡缺少“混乱→秩序”见证感且评审说明干扰业务视野，遂打造「三摊乱麻→一键理序」开场舞台，将填 Key 与架构透视彻底收进独立悬浮舱，并实装纯浏览器原生语音口述与 <code>.docx / .xlsx</code> 零外传本地内存解包。
+              <strong>v4 → v5（5秒因果开场、剥离评审悬浮舱与真语音/Word/Excel本地解包）：</strong>冷启动审视发现直接平铺 9 张卡缺少“混乱→秩序”见证感且评审说明干扰业务视野，遂打造「三摊乱麻→一键理序」开场舞台，将填 Key 与架构透视彻底收进独立悬浮舱，并实装纯浏览器原生语音口述与 <code>.docx / .xlsx</code> 零外传本地内存解包；<br />
+              <strong>v6 → v7（全界面 120fps 物理级丝滑交互手感）：</strong>采用常驻 CSS Grid <code>0fr → 1fr</code> 零重排同步折叠、70ms/260ms 非对称弹簧按钮物理曲线、共享胶囊滑块、可被触控板 0ms 打断的 Quintic-Out 平滑滚动引擎及移动端 1:1 手势遮罩联动。
             </p>
           </section>
         </div>

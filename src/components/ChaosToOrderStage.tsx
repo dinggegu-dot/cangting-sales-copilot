@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
+  ArrowUpRight,
   Check,
   FileSpreadsheet,
   FileText,
@@ -11,7 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { ProjectCaseId, SourceType } from '../types/copilot';
-import { EASE_STAGE, SPRING_LAYOUT } from '../ui/motionTokens';
+import { EASE_STAGE, SPRING_ICON, SPRING_LAYOUT } from '../ui/motionTokens';
 
 interface ChaosToOrderStageProps {
   onCompleteTransform: () => void;
@@ -142,17 +143,17 @@ export function ChaosToOrderStage({
           </p>
         </div>
 
-        {/* 三摊原始现场乱麻卡片（Before 态势：级联浮现 + 微悬停浮起质感） */}
+        {/* 三摊原始现场乱麻卡片（Before 态势：级联浮现 + 纯 GPU 微悬停浮起质感） */}
         <div className="grid gap-3.5 md:grid-cols-3">
           {RAW_CHAOS_CARDS.map((card, idx) => (
             <motion.div
               key={card.caseId}
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: idx * 0.055, ease: [0.22, 1, 0.36, 1] }}
-              whileHover={{ y: -2 }}
-              className="surface-card flex flex-col justify-between rounded-2xl p-4 hover:border-zinc-300/95"
+              transition={{ duration: 0.28, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
+              className="flex"
             >
+              <div className="surface-card flex w-full flex-col justify-between rounded-2xl p-4 transition-[transform,border-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:border-zinc-300/95 hover:shadow-[0_12px_28px_-10px_rgba(9,9,11,0.08)]">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
@@ -176,7 +177,7 @@ export function ChaosToOrderStage({
                     key={ch.label}
                     type="button"
                     onClick={() => onInspectRawCase(card.caseId, ch.source)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-2 py-1 text-[10.5px] font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-white hover:text-zinc-950"
+                    className="tactile-btn group/chip inline-flex items-center gap-1 rounded-lg border border-zinc-200/85 bg-zinc-50/75 px-2 py-1 text-[10.5px] font-medium text-zinc-600 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 hover:shadow-[0_2px_6px_rgba(0,0,0,0.04)]"
                   >
                     {ch.icon === 'mic' && <Mic className="h-2.5 w-2.5 text-zinc-400" />}
                     {ch.icon === 'memo' && <FileText className="h-2.5 w-2.5 text-zinc-400" />}
@@ -184,9 +185,11 @@ export function ChaosToOrderStage({
                     {ch.icon === 'xlsx' && (
                       <FileSpreadsheet className="h-2.5 w-2.5 text-emerald-600" />
                     )}
-                    <span>{ch.label} ↗</span>
+                    <span>{ch.label}</span>
+                    <ArrowUpRight className="h-2.5 w-2.5 text-zinc-400 transition-transform duration-150 group-hover/chip:translate-x-0.5 group-hover/chip:-translate-y-0.5 group-hover/chip:text-zinc-800" />
                   </button>
                 ))}
+              </div>
               </div>
             </motion.div>
           ))}
@@ -203,35 +206,65 @@ export function ChaosToOrderStage({
               transition={SPRING_LAYOUT}
               role="status"
               aria-live="polite"
-              className="space-y-2.5 rounded-2xl border border-zinc-900 bg-zinc-950 p-5 text-xs text-zinc-200 shadow-xl"
+              className="space-y-3 rounded-2xl border border-zinc-900 bg-zinc-950 p-5 text-xs text-zinc-200 shadow-xl"
             >
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <span className="h-2 w-2 animate-ping rounded-full bg-emerald-400" />
-              <span>小汐正在交叉核对 12 份原材并编排分诊顺序…</span>
-            </div>
-            <div className="space-y-2 pt-1">
-              {TRANSFORM_STEPS.map((label, idx) => {
-                const done = stepIdx > idx;
-                const active = stepIdx === idx;
-                return (
-                  <div
-                    key={label}
-                    className={`flex items-center gap-2 transition-opacity ${
-                      done || active ? 'opacity-100' : 'opacity-35'
-                    }`}
-                  >
-                    {done ? (
-                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-zinc-950">
-                        <Check className="h-2.5 w-2.5 stroke-[3]" />
-                      </span>
-                    ) : (
-                      <span className="h-2 w-2 shrink-0 rounded-full bg-zinc-500" />
-                    )}
-                    <span className={done ? 'text-emerald-300' : 'text-zinc-200'}>{label}</span>
-                  </div>
-                );
-              })}
-            </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <span className="h-2 w-2 animate-ping rounded-full bg-emerald-400" />
+                  <span>小汐正在交叉核对 12 份原材并编排分诊顺序…</span>
+                </div>
+                <span className="font-mono text-[11px] text-emerald-400">
+                  {Math.min(100, Math.round(((stepIdx + 1) / (TRANSFORM_STEPS.length + 1)) * 100))}%
+                </span>
+              </div>
+
+              {/* 连续流体进度条 */}
+              <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+                <motion.div
+                  initial={{ scaleX: 0.08 }}
+                  animate={{
+                    scaleX: Math.min(1, (stepIdx + 1) / TRANSFORM_STEPS.length),
+                  }}
+                  transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ transformOrigin: 'left' }}
+                  className="h-full w-full rounded-full bg-emerald-400"
+                />
+              </div>
+
+              <div className="space-y-2 pt-0.5">
+                {TRANSFORM_STEPS.map((label, idx) => {
+                  const done = stepIdx > idx;
+                  const active = stepIdx === idx;
+                  return (
+                    <div
+                      key={label}
+                      className={`flex items-center gap-2 transition-opacity duration-200 ${
+                        done || active ? 'opacity-100' : 'opacity-35'
+                      }`}
+                    >
+                      {done ? (
+                        <motion.span
+                          initial={{ scale: 0.4, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={SPRING_ICON}
+                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-zinc-950"
+                        >
+                          <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        </motion.span>
+                      ) : (
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              active ? 'bg-amber-400' : 'bg-zinc-600'
+                            }`}
+                          />
+                        </span>
+                      )}
+                      <span className={done ? 'text-emerald-300' : 'text-zinc-200'}>{label}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </motion.div>
           ) : (
             <motion.div
@@ -246,17 +279,17 @@ export function ChaosToOrderStage({
                 <button
                   type="button"
                   onClick={() => setStepIdx(0)}
-                  className="tactile-btn inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-zinc-950 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-zinc-800"
+                  className="tactile-btn group/cta inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-zinc-950 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-zinc-800 hover:shadow-md"
                 >
-                  <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
+                  <Zap className="h-4 w-4 fill-amber-400 text-amber-400" />
                   交给小汐：把 12 份碎片理成最优出牌序
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 ease-out group-hover/cta:translate-x-1" />
                 </button>
 
                 <button
                   type="button"
                   onClick={onOpenMultimodalDrop}
-                  className="tactile-btn inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-2.5 text-xs font-semibold text-zinc-800 hover:border-zinc-300 hover:bg-white"
+                  className="tactile-btn inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-2.5 text-xs font-semibold text-zinc-800 hover:border-zinc-300 hover:bg-white hover:shadow-sm"
                 >
                   <Upload className="h-3.5 w-3.5 text-zinc-600" />
                   直接语音口述 / 拖入 .docx 或 .xlsx 自由实测
@@ -266,7 +299,7 @@ export function ChaosToOrderStage({
               <button
                 type="button"
                 onClick={onSkipInstant}
-                className="tactile-btn text-xs font-medium text-zinc-500 underline decoration-zinc-300 underline-offset-4 hover:text-zinc-900"
+                className="tactile-btn rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-500 underline decoration-zinc-300 underline-offset-4 hover:bg-zinc-100 hover:text-zinc-900"
               >
                 跳过动画，直达分诊台
               </button>

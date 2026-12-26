@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Check, Cpu, Sparkles, User } from 'lucide-react';
-import { SPRING_LAYOUT } from '../ui/motionTokens';
+import { ArrowRight, ArrowUpRight, Check, Cpu, Sparkles, User } from 'lucide-react';
 import { SCENE_A_EVIDENCE } from '../data/sceneA';
 import { SCENE_B_EVIDENCE } from '../data/sceneB';
 import { EVIDENCE_INDEX } from '../data/sceneC';
@@ -11,6 +10,8 @@ import type {
   LiveContextMutations,
   SwimlaneEvent,
 } from '../types/copilot';
+import { SpringMorphContent } from '../ui/MotionPrimitives';
+import { SPRING_LAYOUT } from '../ui/motionTokens';
 
 interface DualLaneCalendarCanvasProps {
   mutations: LiveContextMutations;
@@ -207,7 +208,9 @@ export function DualLaneCalendarCanvas({
     const isFreed = ev.status === 'freed';
     const isDeadline = ev.status === 'deadline';
     const isCustom = ev.status === 'custom_added';
-    const isConfirmed = ev.scheduleConfirmId ? Boolean(confirmedSchedules[ev.scheduleConfirmId]) : false;
+    const isConfirmed = ev.scheduleConfirmId
+      ? Boolean(confirmedSchedules[ev.scheduleConfirmId])
+      : false;
 
     return (
       <motion.div
@@ -216,14 +219,14 @@ export function DualLaneCalendarCanvas({
         animate={{ opacity: 1, y: 0 }}
         transition={SPRING_LAYOUT}
         key={ev.id}
-        className={`group rounded-xl border p-2.5 text-left transition-colors ${
+        className={`group rounded-xl border p-2.5 text-left transition-[border-color,box-shadow,background-color] duration-200 ${
           isFreed
-            ? 'border-dashed border-zinc-300 bg-zinc-50/70'
+            ? 'border-dashed border-zinc-300 bg-zinc-50/70 hover:border-zinc-400'
             : isCustom
-              ? 'border-emerald-300 bg-emerald-50/60'
+              ? 'border-emerald-300 bg-emerald-50/60 hover:shadow-[0_6px_16px_-6px_rgba(16,185,129,0.2)]'
               : isDeadline
-                ? 'border-zinc-900/20 bg-white shadow-sm'
-                : 'border-zinc-200/80 bg-white'
+                ? 'border-zinc-900/20 bg-white shadow-sm hover:border-zinc-400 hover:shadow-[0_6px_18px_-6px_rgba(9,9,11,0.08)]'
+                : 'border-zinc-200/80 bg-white hover:border-zinc-300 hover:shadow-[0_6px_18px_-6px_rgba(9,9,11,0.06)]'
         }`}
       >
         <div className="flex items-center justify-between gap-1.5">
@@ -258,22 +261,26 @@ export function DualLaneCalendarCanvas({
             <button
               type="button"
               onClick={() => onOpenAction(ev.targetActionId!)}
-              className="text-[11px] font-semibold text-zinc-900 underline decoration-zinc-300 underline-offset-2 hover:decoration-zinc-900"
+              className="tactile-btn group/open inline-flex items-center gap-0.5 rounded-md bg-zinc-100/80 px-2 py-0.5 text-[11px] font-semibold text-zinc-900 hover:bg-zinc-900 hover:text-white"
             >
-              打开对应交付件 →
+              <span>打开对应交付件</span>
+              <ArrowRight className="h-2.5 w-2.5 transition-transform duration-150 group-hover/open:translate-x-0.5" />
             </button>
           ) : ev.scheduleConfirmId ? (
             <button
               type="button"
+              aria-pressed={isConfirmed}
               onClick={() => onToggleScheduleConfirm(ev.scheduleConfirmId!)}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+              className={`tactile-btn inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium ${
                 isConfirmed
-                  ? 'bg-zinc-900 text-white'
+                  ? 'bg-zinc-900 text-white shadow-sm'
                   : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
               }`}
             >
-              {isConfirmed && <Check className="h-2.5 w-2.5" />}
-              {isConfirmed ? '已确认档期' : '点击锁档'}
+              <SpringMorphContent stateKey={isConfirmed ? 'locked' : 'unlocked'}>
+                {isConfirmed && <Check className="h-2.5 w-2.5 stroke-[2.5] text-emerald-400" />}
+                {isConfirmed ? '已确认档期' : '点击锁档'}
+              </SpringMorphContent>
             </button>
           ) : (
             <span />
@@ -283,10 +290,10 @@ export function DualLaneCalendarCanvas({
             <button
               type="button"
               onClick={() => onSelectEvidence(ev.evidence!)}
-              className="inline-flex items-center gap-0.5 text-[10.5px] text-zinc-400 hover:text-zinc-800"
+              className="group/ev inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
             >
               原话
-              <ArrowUpRight className="h-2.5 w-2.5" />
+              <ArrowUpRight className="h-2.5 w-2.5 transition-transform duration-150 group-hover/ev:translate-x-0.5 group-hover/ev:-translate-y-0.5" />
             </button>
           )}
         </div>
@@ -338,9 +345,7 @@ export function DualLaneCalendarCanvas({
                   <span className="text-xs font-bold text-zinc-900">{col.label}</span>
                   <span className="text-[10.5px] font-medium text-zinc-500">{col.sub}</span>
                 </div>
-                <div className="space-y-2">
-                  {dayItems.map(renderEventBlock)}
-                </div>
+                <div className="space-y-2">{dayItems.map(renderEventBlock)}</div>
               </div>
             );
           })}
@@ -355,9 +360,7 @@ export function DualLaneCalendarCanvas({
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {allEvents
-            .filter((e) => e.lane === 'engineering')
-            .map(renderEventBlock)}
+          {allEvents.filter((e) => e.lane === 'engineering').map(renderEventBlock)}
         </div>
       </div>
     </div>

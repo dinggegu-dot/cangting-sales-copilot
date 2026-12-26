@@ -136,7 +136,7 @@ export function ReviewerFloatingPod({
               type="button"
               aria-pressed={xrayEnabled}
               onClick={onToggleXray}
-              className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition-colors ${
+              className={`tactile-btn flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left ${
                 xrayEnabled
                   ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
                   : 'border-zinc-800 bg-zinc-900/70 text-zinc-200 hover:bg-zinc-800'
@@ -181,26 +181,25 @@ export function ReviewerFloatingPod({
         )}
       </AnimatePresence>
 
-      {/* 角落常驻悬浮胶囊：一眼可见但绝不污染主工作区 */}
-      <motion.button
-        whileHover={{ y: -1 }}
-        whileTap={{ scale: 0.97 }}
+      {/* 角落常驻悬浮胶囊：一眼可见但绝不污染主工作区（由全局非对称弹簧物理引擎统一驱动按压与回弹） */}
+      <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-zinc-800 bg-zinc-950/95 px-3.5 py-2 text-xs font-medium text-white shadow-xl backdrop-blur"
+        className="tactile-btn inline-flex min-h-[40px] items-center gap-2 rounded-full border border-zinc-800 bg-zinc-950/95 px-3.5 py-2 text-xs font-medium text-white shadow-xl backdrop-blur hover:border-zinc-700"
       >
         <GraduationCap className="h-3.5 w-3.5 text-amber-400" />
         <span>评审控制台</span>
         <span className="text-zinc-600">|</span>
         <span className="inline-flex items-center gap-1 text-[11px] text-zinc-300">
           <span
-            className={`h-1.5 w-1.5 rounded-full ${
+            className={`h-1.5 w-1.5 rounded-full transition-colors ${
               hasApiKey ? 'bg-emerald-400' : xrayEnabled ? 'bg-sky-400' : 'bg-amber-400'
             }`}
           />
           {hasApiKey ? '满血AI已连' : '填Key / 架构透视'}
         </span>
-      </motion.button>
+      </button>
     </div>
   );
 }
